@@ -1,0 +1,192 @@
+#include "cc1101.h"
+#include <esphome.h>
+#include <esphome/core/hal.h>
+
+namespace elero {
+
+static const char *const TAG = "cc1101";
+
+CC1101::CC1101(esphome::spi::SPIDevice *spi, esphome::InternalGPIOPin *gdo0, esphome::InternalGPIOPin *gdo2) : spi_(spi), gdo0_(gdo0), gdo2_(gdo2) {
+    // TODO: not sure if this is necessary
+    spi_->disable();
+    gdo2_->attach_interrupt(CC1101::gdo2Int, this, esphome::gpio::INTERRUPT_FALLING_EDGE);
+
+    pktRec_ = false;
+
+    writeCmd(0x30);
+    writeCmd(0x36);
+
+    writeReg(0x0B, 0x08);
+    writeReg(0x0C, 0x00);
+    writeReg(0x0D, 0x21);
+    writeReg(0x0E, 0x71); // 71 may need tweaking
+    writeReg(0x0F, 0xC0); // 7A may need tweaking;
+    writeReg(0x10, 0x7B);
+    writeReg(0x11, 0x83);
+    writeReg(0x12, 0x13); // MDMCFG2 Modem Configuration 0x13
+    writeReg(0x13, 0x52);
+    writeReg(0x14, 0xF8);
+    writeReg(0x0A, 0x00);
+    writeReg(0x15, 0x43);
+    writeReg(0x21, 0xB6);
+    writeReg(0x22, 0x10);
+    writeReg(0x18, 0x18);
+    writeReg(0x17, 0x3F);
+    writeReg(0x19, 0x1D);
+    writeReg(0x1A, 0x1F);
+    writeReg(0x1B, 0xC7);
+    writeReg(0x1C, 0x00);
+    writeReg(0x1D, 0xB2);
+    writeReg(0x23, 0xEA);
+    writeReg(0x24, 0x2A);
+    writeReg(0x25, 0x00);
+    writeReg(0x26, 0x1F);
+    writeReg(0x29, 0x59);
+    writeReg(0x2C, 0x81);
+    writeReg(0x2D, 0x35);
+    writeReg(0x2E, 0x09);
+    writeReg(0x00, 0x06);
+    writeReg(0x02, 0x09);
+    writeReg(0x07, 0x8C); // only pkts that pass CRC check
+    writeReg(0x08, 0x45);
+    writeReg(0x09, 0x00);
+    writeReg(0x06, 0x3C);
+    writeReg(0x04, 0xD3);
+    writeReg(0x05, 0x91);
+    writeReg(0x7E, 0xC2);
+    for (int i = 0; i < 8; i++) {}
+        writeReg(0x3E, 0xC0); // full power
+    writeCmd(0x34);
+
+    ESP_LOGI(TAG, "check 0x%02X", readReg(0x8E));
+    ESP_LOGI(TAG, "Waiting for clear channel...");
+    while (pinVal(self.gdo0) == 0) {
+        esphome::delay_microseconds_safe(100);
+        ESP_LOGI(TAG, ".");
+    }
+    ESP_LOGI(TAG, "channel cleared");
+}
+
+void IRAM_ATTR CC1101::gdo2Int(CC1101 *arg) {
+    arg->pktRec_ = true;
+}
+
+void CC1101::transmit(const std::vector<uint8_t>& msg) {
+    writeCmd(0x36);
+    writeCmd(0x3A);
+    writeCmd(0x3B);
+    writeCmd(0x34);
+
+    uint32_t start = esphome::millis();
+    while (pinVal(gdo0_) == false && (esphome::millis() - start) < 50) {
+        esphome::delay_microseconds_safe(5000);
+    }
+
+   if (pinVal(gdo0_) == false) {
+        ESP_LOGI(TAG, "TIMEOUT");
+   } else {
+       std::vector<uint8_t> msgCopy(msg);
+       msgCopy.insert(msgCopy.begin(), 0x7F);
+       writeBuf(msgCopy);
+   }
+
+    esphome::delay_microseconds_safe(40);
+    writeCmd(0x35);
+
+    start = esphome::millis();
+    while (readReg(0xF5) != 0x13 && (esphome::millis() - start) < 50) {
+        esphome::delay_microseconds_safe(5000);
+    }
+
+    if (this->rawTrace_) {
+        ESP_LOGD(TAG, "sent:");
+        for (int i = 0; i < msg.size(); i++) {
+            ESP_LOGD(TAG, "byte %02X", msg[i]);
+        }
+        ESP_LOGD(TAG, "byte %02X", readReg(0xF5));
+    }
+}
+
+std::vector<uint8_t> CC1101::checkBuffer() {
+    std::vector<uint8_t> data;
+
+    if (pktRec_) {
+        esphome::delay_microseconds_safe(20);
+        pktRec_ = false;
+
+        uint8_t bytes_in_fifo = readReg(0xFB);
+        if (bytes_in_fifo >= 20 && bytes_in_fifo < 30 && this->rawTrace_) {
+            std::vector<uint8_t> d = readBuf(0xFF,bytes_in_fifo+1);
+            ESP_LOGD(TAG, "read:");
+            for (int i = 0; i < d.size(); i++) {
+                ESP_LOGD(TAG, "byte %02X", d[i]);
+            }
+        }
+    //     if  (bytes_in_fifo>=20) and (bytes_in_fifo<30) and conf.rawTrace:
+    // d=self.readBuf(0xFF,bytes_in_fifo+1)
+    // print(time.time(),''.join('{:02X}:'.format(a) for a in d))
+
+        if (bytes_in_fifo >= 30) {
+            data = readBuf(0xFF, bytes_in_fifo + 1);
+            ESP_LOGI(TAG, "Received %d bytes", (int) data.size());
+
+            if (this->rawTrace_) {
+                ESP_LOGD(TAG, "read:");
+                for (int i = 0; i < data.size(); i++) {
+                    ESP_LOGD(TAG, "byte %02X", data[i]);
+                }
+            }
+        }
+
+        writeCmd(0x36);
+        writeCmd(0x3A);
+        writeCmd(0x3B);
+        writeCmd(0x34);
+    }
+
+    return data;
+}
+
+void CC1101::writeCmd(uint8_t cmd) {
+    this->enable();
+    this->write_byte(cmd);
+    this->disable();
+    esphome::delay_microseconds_safe(40);
+}
+
+void CC1101::writeReg(uint8_t reg, uint8_t val) {
+    uint8_t regVal[] = {reg, val};
+    this->enable();
+    this->write_array(regVal, 2);
+    this->disable();
+    esphome::delay_microseconds_safe(20);
+}
+
+void CC1101::writeBuf(const std::vector<uint8_t>& buf) {
+    this->enable();
+    this->write_array(buf);
+    this->disable();
+}
+
+uint8_t CC1101::readReg(uint8_t reg) {
+    this->enable();
+    uint8_t val = this->transfer(reg);
+    this->disable();
+    return val;
+}
+
+std::vector<uint8_t> CC1101::readBuf(uint8_t addr, int length) {
+    std::vector<uint8_t> buf(length);
+    std::fill(buf.begin(), buf.end(), addr);
+
+    this->enable();
+    this->transfer_array(buf.data(), length);
+    this->disable();
+    return buf;
+}
+
+bool CC1101::pinVal(esphome::InternalGPIOPin *pin) {
+    return pin->digital_read();
+}
+
+} // namespace elero

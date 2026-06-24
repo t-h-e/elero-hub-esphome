@@ -1,0 +1,22 @@
+external_components:
+  - source:
+      type: local
+      path: components
+
+spi:
+  clk_pin: GPIO6
+  mosi_pin: GPIO7
+  miso_pin: GPIO2
+
+elero:
+  cs_pin: GPIO10
+  gdo0_pin: GPIO3
+  gdo2_pin: GPIO4
+  remote_address: [0x5F, 0x69, 0x96]
+  retransmit: 3
+
+cover:
+  - platform: elero
+    name: "Living Room Blind"
+    address: [0x44, 0x2C, 0x29]
+    channel: 1
