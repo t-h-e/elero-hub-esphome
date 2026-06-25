@@ -54,13 +54,14 @@ CC1101::CC1101(esphome::spi::SPIDevice *spi, esphome::InternalGPIOPin *gdo0, esp
     writeReg(0x04, 0xD3);
     writeReg(0x05, 0x91);
     writeReg(0x7E, 0xC2);
-    for (int i = 0; i < 8; i++) {}
+    for (int i = 0; i < 8; i++) {
         writeReg(0x3E, 0xC0); // full power
+    }
     writeCmd(0x34);
 
     ESP_LOGI(TAG, "check 0x%02X", readReg(0x8E));
     ESP_LOGI(TAG, "Waiting for clear channel...");
-    while (pinVal(self.gdo0) == 0) {
+    while (pinVal(gdo0_) == 0) {
         esphome::delay_microseconds_safe(100);
         ESP_LOGI(TAG, ".");
     }
@@ -170,6 +171,10 @@ void CC1101::writeBuf(const std::vector<uint8_t>& buf) {
 
 uint8_t CC1101::readReg(uint8_t reg) {
     this->enable();
+    // First transfer sends the address and returns the status byte (discarded).
+    // Second transfer clocks out the actual register value.
+    // Both transfers send reg, matching the ESP Python spi.read(2, reg) behavior.
+    this->transfer(reg);
     uint8_t val = this->transfer(reg);
     this->disable();
     return val;
