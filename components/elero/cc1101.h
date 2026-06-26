@@ -9,11 +9,14 @@ namespace elero {
 
 class CC1101 {
 public:
-    CC1101(esphome::spi::SPIDevice *spi, esphome::InternalGPIOPin *gdo0, esphome::InternalGPIOPin *gdo2);
+    CC1101(esphome::spi::SPIDevice<esphome::spi::BIT_ORDER_MSB_FIRST,
+                                    esphome::spi::CLOCK_POLARITY_LOW,
+                                    esphome::spi::CLOCK_PHASE_LEADING,
+                                    esphome::spi::DATA_RATE_5MHZ> *spi,
+           esphome::InternalGPIOPin *gdo0, esphome::InternalGPIOPin *gdo2);
 
 private:
 
-    // Timeout constants (nanoseconds)
     static constexpr uint64_t TIMEOUT_NS = 50000000;
 
     static void gdo2Int(CC1101 *arg);
@@ -31,10 +34,12 @@ private:
 
     bool pktRec_ = false;
 
-    // Can only be set here directly
     bool rawTrace_ = false;
 
-    esphome::spi::SPIDevice *spi_;
+    esphome::spi::SPIDevice<esphome::spi::BIT_ORDER_MSB_FIRST,
+                             esphome::spi::CLOCK_POLARITY_LOW,
+                             esphome::spi::CLOCK_PHASE_LEADING,
+                             esphome::spi::DATA_RATE_5MHZ> *spi_;
     esphome::InternalGPIOPin *gdo0_;
     esphome::InternalGPIOPin *gdo2_;
 };

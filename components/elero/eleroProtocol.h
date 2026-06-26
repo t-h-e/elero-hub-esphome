@@ -1,9 +1,13 @@
+#pragma once
+
 #include <array>
 #include <cstdint>
 #include <vector>
 
-class EleroProtocol {
+namespace elero {
 
+class EleroProtocol {
+public:
   struct InterpretedMsg {
     uint8_t length;
     uint8_t cnt;
@@ -48,7 +52,6 @@ class EleroProtocol {
     CMD_IDX_PDEL,
   };
 
-public:
   EleroProtocol();
   void encode_msg(std::vector<uint8_t>& msg);
   void decode_msg(std::vector<uint8_t>& msg);
@@ -58,6 +61,8 @@ public:
 
   // TODO: we should not need this one, as the cover and eleroHub should know this.
   // def getTarget(self, blind, firstOne=True):
+
+  bool interpret_msg(const uint8_t *msg, uint16_t msg_len, InterpretedMsg &result);
 
 private:
   uint8_t count_bits(uint8_t byte);
@@ -69,6 +74,6 @@ private:
   void xor_2byte_in_array_dec(std::vector<uint8_t>& msg, uint8_t xor_b0, uint8_t xor_b1);
   void add_r20_to_nibbles(std::vector<uint8_t>& msg, uint8_t r20, uint8_t start, uint8_t length);
   void sub_r20_from_nibbles(std::vector<uint8_t>& msg, uint8_t r20, uint8_t start, uint8_t length);
-
-  bool interpret_msg(const uint8_t *msg, uint16_t msg_len, InterpretedMsg &result);
 };
+
+} // namespace elero

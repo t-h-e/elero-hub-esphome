@@ -1,13 +1,16 @@
 #include "cc1101.h"
-#include <esphome.h>
-#include <esphome/core/hal.h>
+#include "esphome/core/hal.h"
+#include "esphome/core/log.h"
 
 namespace elero {
 
 static const char *const TAG = "cc1101";
 
-CC1101::CC1101(esphome::spi::SPIDevice *spi, esphome::InternalGPIOPin *gdo0, esphome::InternalGPIOPin *gdo2) : spi_(spi), gdo0_(gdo0), gdo2_(gdo2) {
-    // TODO: not sure if this is necessary
+CC1101::CC1101(esphome::spi::SPIDevice<esphome::spi::BIT_ORDER_MSB_FIRST,
+                                        esphome::spi::CLOCK_POLARITY_LOW,
+                                        esphome::spi::CLOCK_PHASE_LEADING,
+                                        esphome::spi::DATA_RATE_5MHZ> *spi,
+               esphome::InternalGPIOPin *gdo0, esphome::InternalGPIOPin *gdo2) : spi_(spi), gdo0_(gdo0), gdo2_(gdo2) {
     spi_->disable();
     gdo2_->attach_interrupt(CC1101::gdo2Int, this, esphome::gpio::INTERRUPT_FALLING_EDGE);
 
@@ -19,11 +22,11 @@ CC1101::CC1101(esphome::spi::SPIDevice *spi, esphome::InternalGPIOPin *gdo0, esp
     writeReg(0x0B, 0x08);
     writeReg(0x0C, 0x00);
     writeReg(0x0D, 0x21);
-    writeReg(0x0E, 0x71); // 71 may need tweaking
-    writeReg(0x0F, 0xC0); // 7A may need tweaking;
+    writeReg(0x0E, 0x71);
+    writeReg(0x0F, 0xC0);
     writeReg(0x10, 0x7B);
     writeReg(0x11, 0x83);
-    writeReg(0x12, 0x13); // MDMCFG2 Modem Configuration 0x13
+    writeReg(0x12, 0x13);
     writeReg(0x13, 0x52);
     writeReg(0x14, 0xF8);
     writeReg(0x0A, 0x00);
@@ -47,7 +50,7 @@ CC1101::CC1101(esphome::spi::SPIDevice *spi, esphome::InternalGPIOPin *gdo0, esp
     writeReg(0x2E, 0x09);
     writeReg(0x00, 0x06);
     writeReg(0x02, 0x09);
-    writeReg(0x07, 0x8C); // only pkts that pass CRC check
+    writeReg(0x07, 0x8C);
     writeReg(0x08, 0x45);
     writeReg(0x09, 0x00);
     writeReg(0x06, 0x3C);
@@ -55,7 +58,7 @@ CC1101::CC1101(esphome::spi::SPIDevice *spi, esphome::InternalGPIOPin *gdo0, esp
     writeReg(0x05, 0x91);
     writeReg(0x7E, 0xC2);
     for (int i = 0; i < 8; i++) {
-        writeReg(0x3E, 0xC0); // full power
+        writeReg(0x3E, 0xC0);
     }
     writeCmd(0x34);
 
@@ -123,9 +126,6 @@ std::vector<uint8_t> CC1101::checkBuffer() {
                 ESP_LOGD(TAG, "byte %02X", d[i]);
             }
         }
-    //     if  (bytes_in_fifo>=20) and (bytes_in_fifo<30) and conf.rawTrace:
-    // d=self.readBuf(0xFF,bytes_in_fifo+1)
-    // print(time.time(),''.join('{:02X}:'.format(a) for a in d))
 
         if (bytes_in_fifo >= 30) {
             data = readBuf(0xFF, bytes_in_fifo + 1);
@@ -149,34 +149,31 @@ std::vector<uint8_t> CC1101::checkBuffer() {
 }
 
 void CC1101::writeCmd(uint8_t cmd) {
-    this->enable();
-    this->write_byte(cmd);
-    this->disable();
+    spi_->enable();
+    spi_->write_byte(cmd);
+    spi_->disable();
     esphome::delay_microseconds_safe(40);
 }
 
 void CC1101::writeReg(uint8_t reg, uint8_t val) {
     uint8_t regVal[] = {reg, val};
-    this->enable();
-    this->write_array(regVal, 2);
-    this->disable();
+    spi_->enable();
+    spi_->write_array(regVal, 2);
+    spi_->disable();
     esphome::delay_microseconds_safe(20);
 }
 
 void CC1101::writeBuf(const std::vector<uint8_t>& buf) {
-    this->enable();
-    this->write_array(buf);
-    this->disable();
+    spi_->enable();
+    spi_->write_array(buf);
+    spi_->disable();
 }
 
 uint8_t CC1101::readReg(uint8_t reg) {
-    this->enable();
-    // First transfer sends the address and returns the status byte (discarded).
-    // Second transfer clocks out the actual register value.
-    // Both transfers send reg, matching the ESP Python spi.read(2, reg) behavior.
-    this->transfer(reg);
-    uint8_t val = this->transfer(reg);
-    this->disable();
+    spi_->enable();
+    spi_->transfer_byte(reg);
+    uint8_t val = spi_->transfer_byte(reg);
+    spi_->disable();
     return val;
 }
 
@@ -184,9 +181,9 @@ std::vector<uint8_t> CC1101::readBuf(uint8_t addr, int length) {
     std::vector<uint8_t> buf(length);
     std::fill(buf.begin(), buf.end(), addr);
 
-    this->enable();
-    this->transfer_array(buf.data(), length);
-    this->disable();
+    spi_->enable();
+    spi_->transfer_array(buf.data(), length);
+    spi_->disable();
     return buf;
 }
 

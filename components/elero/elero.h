@@ -1,0 +1,84 @@
+#pragma once
+
+#include "esphome/core/component.h"
+#include "esphome/components/spi/spi.h"
+#include "esphome/core/gpio.h"
+#include "cc1101.h"
+#include "eleroProtocol.h"
+#include "cover/EleroCover.h"
+
+#include <map>
+#include <vector>
+
+namespace elero {
+
+static const uint8_t ELERO_STATE_UNKNOWN = 0x00;
+static const uint8_t ELERO_STATE_TOP = 0x01;
+static const uint8_t ELERO_STATE_BOTTOM = 0x02;
+static const uint8_t ELERO_STATE_INTERMEDIATE = 0x03;
+static const uint8_t ELERO_STATE_TILT = 0x04;
+static const uint8_t ELERO_STATE_BLOCKING = 0x05;
+static const uint8_t ELERO_STATE_OVERHEATED = 0x06;
+static const uint8_t ELERO_STATE_TIMEOUT = 0x07;
+static const uint8_t ELERO_STATE_START_MOVING_UP = 0x08;
+static const uint8_t ELERO_STATE_START_MOVING_DOWN = 0x09;
+static const uint8_t ELERO_STATE_MOVING_UP = 0x0a;
+static const uint8_t ELERO_STATE_MOVING_DOWN = 0x0b;
+static const uint8_t ELERO_STATE_STOPPED = 0x0d;
+static const uint8_t ELERO_STATE_TOP_TILT = 0x0e;
+static const uint8_t ELERO_STATE_BOTTOM_TILT = 0x0f;
+static const uint8_t ELERO_STATE_OFF = 0x0f;
+static const uint8_t ELERO_STATE_ON = 0x10;
+
+static const uint32_t ELERO_POLL_INTERVAL_MOVING = 2000;
+static const uint32_t ELERO_DELAY_SEND_PACKETS = 50;
+static const uint32_t ELERO_TIMEOUT_MOVEMENT = 120000;
+
+static const uint8_t ELERO_SEND_RETRIES = 3;
+static const uint8_t ELERO_SEND_PACKETS = 2;
+
+class EleroHub : public esphome::spi::SPIDevice<esphome::spi::BIT_ORDER_MSB_FIRST,
+                                                  esphome::spi::CLOCK_POLARITY_LOW,
+                                                  esphome::spi::CLOCK_PHASE_LEADING,
+                                                  esphome::spi::DATA_RATE_5MHZ>,
+                  public esphome::Component {
+public:
+    void setup() override;
+    void loop() override;
+    void dump_config() override;
+    float get_setup_priority() const override { return esphome::setup_priority::DATA; }
+
+    void register_cover(EleroCover *cover);
+    void send_command(const uint8_t blind_address[3], uint8_t channel, EleroProtocol::CommandIndex command);
+
+    void set_gdo0_pin(esphome::InternalGPIOPin *pin) { gdo0_pin_ = pin; }
+    void set_gdo2_pin(esphome::InternalGPIOPin *pin) { gdo2_pin_ = pin; }
+    void set_remote_address(uint8_t a, uint8_t b, uint8_t c) {
+        remote_addr_[0] = a;
+        remote_addr_[1] = b;
+        remote_addr_[2] = c;
+    }
+    void set_retransmit(uint8_t retransmit) { retransmit_ = retransmit; }
+    void set_check_freq(uint32_t check_freq) { check_freq_ = check_freq; }
+
+private:
+    CC1101 *radio_{nullptr};
+    EleroProtocol protocol_;
+    std::vector<EleroCover *> covers_;
+    std::map<uint32_t, EleroCover *> address_to_cover_;
+    uint8_t remote_addr_[3] = {0, 0, 0};
+    uint8_t retransmit_{3};
+    uint32_t check_freq_{300};
+    uint8_t g_index_{1};
+    uint32_t last_check_time_{0};
+    uint32_t last_check_second_{0};
+    uint8_t check_channel_{0};
+    bool checking_{false};
+
+    esphome::InternalGPIOPin *gdo0_pin_{nullptr};
+    esphome::InternalGPIOPin *gdo2_pin_{nullptr};
+
+    EleroCover *find_cover(const uint8_t src[3]);
+};
+
+} // namespace elero
