@@ -69,6 +69,8 @@ CC1101::CC1101(esphome::spi::SPIDevice<esphome::spi::BIT_ORDER_MSB_FIRST,
         esphome::delay_microseconds_safe(100);
         if (esphome::millis() - wait_start > 1000) {
             ESP_LOGW(TAG, "channel not clear after 1s, continuing anyway");
+            // TODO: should we make sure this happens outside the setup loop? to avoid a boot loop?
+            //  should we do it somehow in the EleroHub::loop instead somehow?
             break;
         }
     }
