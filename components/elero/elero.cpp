@@ -10,6 +10,7 @@ void EleroHub::setup() {
     ESP_LOGI(TAG, "Setting up Elero Hub...");
     this->spi_setup();
     this->radio_ = new CC1101(this, this->gdo0_pin_, this->gdo2_pin_);
+    this->radio_->set_raw_trace(this->raw_trace_);
     this->last_check_time_ = esphome::millis();
 }
 
@@ -17,6 +18,8 @@ void EleroHub::loop() {
     if (this->radio_ == nullptr)
         return;
 
+    // 1. Drain any received frame first so the radio is in a known idle/RX state
+    //    before we attempt to transmit.
     std::vector<uint8_t> data = this->radio_->checkBuffer();
     if (!data.empty()) {
         EleroProtocol::InterpretedMsg result;
@@ -39,7 +42,8 @@ void EleroHub::loop() {
                     }
                 }
 
-                if (result.typ == 0xCA || result.typ == 0xC9) {
+                // Only 0xCA is a status broadcast; eleropy ignores 0xC9 and others.
+                if (result.typ == 0xCA) {
                     EleroCover *cover = this->find_cover(result.src);
                     if (cover != nullptr) {
                         cover->set_rx_state(result.payload[6]);
@@ -49,6 +53,12 @@ void EleroHub::loop() {
         }
     }
 
+    // 2. Transmit any queued commands. checkBuffer() above already flushed
+    //    any pending RX, and transmit() re-arms RX when done, so this is safe.
+    this->process_tx_queue();
+
+    // 3. Periodic status polling — one cover per second at the start of each
+    //    check_freq cycle, matching eleropy's per-channel rotation.
     uint32_t now = esphome::millis();
     if (!this->covers_.empty()) {
         uint32_t elapsed_s = (now - this->last_check_time_) / 1000;
@@ -83,6 +93,7 @@ void EleroHub::dump_config() {
                   this->remote_addr_[0], this->remote_addr_[1], this->remote_addr_[2]);
     ESP_LOGCONFIG(TAG, "  Retransmit: %d", this->retransmit_);
     ESP_LOGCONFIG(TAG, "  Check Frequency: %ds", this->check_freq_);
+    ESP_LOGCONFIG(TAG, "  Raw Trace: %s", this->raw_trace_ ? "true" : "false");
     ESP_LOGCONFIG(TAG, "  Registered Covers: %d", this->covers_.size());
 }
 
@@ -102,11 +113,31 @@ void EleroHub::register_cover(EleroCover *cover) {
 
 void EleroHub::send_command(const uint8_t blind_address[3], uint8_t channel,
                              EleroProtocol::CommandIndex command) {
-    std::vector<uint8_t> msg = this->protocol_.construct_msg(
-        this->remote_addr_, blind_address, channel, command, this->g_index_);
-    for (uint8_t i = 0; i < this->retransmit_; i++) {
-        this->radio_->transmit(msg);
-        esphome::delay_microseconds_safe(ELERO_DELAY_SEND_PACKETS * 1000);
+    PendingTx tx;
+    tx.blind_address[0] = blind_address[0];
+    tx.blind_address[1] = blind_address[1];
+    tx.blind_address[2] = blind_address[2];
+    tx.channel = channel;
+    tx.command = command;
+    this->tx_queue_.push_back(tx);
+}
+
+void EleroHub::process_tx_queue() {
+    while (!this->tx_queue_.empty()) {
+        // If a frame is currently being received, let the next loop iteration
+        // drain it before we yank the radio into TX mode.
+        if (this->radio_->is_rx_pending()) {
+            ESP_LOGD(TAG, "deferring TX: RX frame pending");
+            return;
+        }
+        const PendingTx &tx = this->tx_queue_.front();
+        std::vector<uint8_t> msg = this->protocol_.construct_msg(
+            this->remote_addr_, tx.blind_address, tx.channel, tx.command, this->g_index_);
+        // Send all retransmits back-to-back with no inter-packet delay, matching eleropy.
+        for (uint8_t i = 0; i < this->retransmit_; i++) {
+            this->radio_->transmit(msg);
+        }
+        this->tx_queue_.pop_front();
     }
 }
 

@@ -33,7 +33,7 @@ public:
     void set_poll_offset(uint32_t offset) { poll_offset_ = offset; }
 
     void set_rx_state(uint8_t state);
-    void handle_commands(uint32_t now);
+    void handle_commands();
     void recompute_position();
     void start_movement(esphome::cover::CoverOperation op);
     bool is_at_target();
@@ -55,7 +55,6 @@ protected:
     uint32_t poll_intvl_{0};
     uint32_t poll_offset_{0};
     uint32_t last_poll_{0};
-    uint32_t last_command_{0};
     uint32_t movement_start_{0};
     uint32_t last_publish_{0};
     uint32_t last_recompute_time_{0};
@@ -63,8 +62,6 @@ protected:
     bool supports_tilt_{false};
     esphome::cover::CoverOperation last_operation_{esphome::cover::COVER_OPERATION_OPENING};
     std::queue<EleroProtocol::CommandIndex> commands_to_send_;
-    uint8_t send_retries_{0};
-    uint8_t send_packets_{0};
 };
 
 } // namespace elero

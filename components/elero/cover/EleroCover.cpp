@@ -40,7 +40,7 @@ void EleroCover::loop() {
         }
     }
 
-    this->handle_commands(now);
+    this->handle_commands();
 
     if ((this->current_operation != COVER_OPERATION_IDLE) &&
         (this->open_duration_ > 0) && (this->close_duration_ > 0)) {
@@ -73,18 +73,13 @@ bool EleroCover::is_at_target() {
     }
 }
 
-void EleroCover::handle_commands(uint32_t now) {
-    if ((now - this->last_command_) > ELERO_DELAY_SEND_PACKETS) {
-        if (!this->commands_to_send_.empty()) {
-            this->hub_->send_command(this->blind_addr_, this->channel_, this->commands_to_send_.front());
-            this->send_packets_++;
-            this->send_retries_ = 0;
-            if (this->send_packets_ >= ELERO_SEND_PACKETS) {
-                this->commands_to_send_.pop();
-                this->send_packets_ = 0;
-            }
-            this->last_command_ = now;
-        }
+void EleroCover::handle_commands() {
+    // Forward queued commands to the hub. The hub serializes all radio access
+    // through its TX queue (drained after RX in EleroHub::loop), so no local
+    // throttling or retransmit logic is needed here.
+    while (!this->commands_to_send_.empty()) {
+        this->hub_->send_command(this->blind_addr_, this->channel_, this->commands_to_send_.front());
+        this->commands_to_send_.pop();
     }
 }
 
@@ -117,7 +112,7 @@ void EleroCover::set_rx_state(uint8_t state) {
             current_tilt = 0.0f;
             break;
         case ELERO_STATE_BOTTOM:
-        case ELERO_STATE_BOTTOM_TILT:
+        case ELERO_STATE_BOTTOM_INTERMEDIATE:
             pos = COVER_CLOSED;
             op = COVER_OPERATION_IDLE;
             current_tilt = 0.0f;

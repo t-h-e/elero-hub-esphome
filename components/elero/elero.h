@@ -7,11 +7,13 @@
 #include "eleroProtocol.h"
 #include "cover/EleroCover.h"
 
+#include <deque>
 #include <map>
 #include <vector>
 
 namespace elero {
 
+// State codes match eleropy's eleroState list exactly (index = code).
 static const uint8_t ELERO_STATE_UNKNOWN = 0x00;
 static const uint8_t ELERO_STATE_TOP = 0x01;
 static const uint8_t ELERO_STATE_BOTTOM = 0x02;
@@ -24,18 +26,14 @@ static const uint8_t ELERO_STATE_START_MOVING_UP = 0x08;
 static const uint8_t ELERO_STATE_START_MOVING_DOWN = 0x09;
 static const uint8_t ELERO_STATE_MOVING_UP = 0x0a;
 static const uint8_t ELERO_STATE_MOVING_DOWN = 0x0b;
-static const uint8_t ELERO_STATE_STOPPED = 0x0d;
-static const uint8_t ELERO_STATE_TOP_TILT = 0x0e;
-static const uint8_t ELERO_STATE_BOTTOM_TILT = 0x0f;
+static const uint8_t ELERO_STATE_STOPPED = 0x0c;
+static const uint8_t ELERO_STATE_TOP_TILT = 0x0d;
+static const uint8_t ELERO_STATE_BOTTOM_INTERMEDIATE = 0x0e;
 static const uint8_t ELERO_STATE_OFF = 0x0f;
 static const uint8_t ELERO_STATE_ON = 0x10;
 
 static const uint32_t ELERO_POLL_INTERVAL_MOVING = 2000;
-static const uint32_t ELERO_DELAY_SEND_PACKETS = 50;
 static const uint32_t ELERO_TIMEOUT_MOVEMENT = 120000;
-
-static const uint8_t ELERO_SEND_RETRIES = 3;
-static const uint8_t ELERO_SEND_PACKETS = 2;
 
 class EleroHub : public esphome::spi::SPIDevice<esphome::spi::BIT_ORDER_MSB_FIRST,
                                                   esphome::spi::CLOCK_POLARITY_LOW,
@@ -60,12 +58,20 @@ public:
     }
     void set_retransmit(uint8_t retransmit) { retransmit_ = retransmit; }
     void set_check_freq(uint32_t check_freq) { check_freq_ = check_freq; }
+    void set_raw_trace(bool raw_trace) { raw_trace_ = raw_trace; }
 
 private:
+    struct PendingTx {
+        uint8_t blind_address[3];
+        uint8_t channel;
+        EleroProtocol::CommandIndex command;
+    };
+
     CC1101 *radio_{nullptr};
     EleroProtocol protocol_;
     std::vector<EleroCover *> covers_;
     std::map<uint32_t, EleroCover *> address_to_cover_;
+    std::deque<PendingTx> tx_queue_;
     uint8_t remote_addr_[3] = {0, 0, 0};
     uint8_t retransmit_{3};
     uint32_t check_freq_{300};
@@ -74,11 +80,13 @@ private:
     uint32_t last_check_second_{0};
     uint8_t check_channel_{0};
     bool checking_{false};
+    bool raw_trace_{false};
 
     esphome::InternalGPIOPin *gdo0_pin_{nullptr};
     esphome::InternalGPIOPin *gdo2_pin_{nullptr};
 
     EleroCover *find_cover(const uint8_t src[3]);
+    void process_tx_queue();
 };
 
 } // namespace elero

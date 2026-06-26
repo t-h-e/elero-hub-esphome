@@ -19,6 +19,7 @@ CONF_GDO2_PIN = "gdo2_pin"
 CONF_REMOTE_ADDRESS = "remote_address"
 CONF_RETRANSMIT = "retransmit"
 CONF_CHECK_FREQ = "check_freq"
+CONF_RAW_TRACE = "raw_trace"
 
 CONFIG_SCHEMA = (
     cv.Schema(
@@ -32,6 +33,7 @@ CONFIG_SCHEMA = (
             ),
             cv.Optional(CONF_RETRANSMIT, default=3): cv.uint8_t,
             cv.Optional(CONF_CHECK_FREQ, default=300): cv.uint32_t,
+            cv.Optional(CONF_RAW_TRACE, default=False): cv.boolean,
         }
     )
     .extend(cv.COMPONENT_SCHEMA)
@@ -55,3 +57,4 @@ async def to_code(config):
 
     cg.add(var.set_retransmit(config[CONF_RETRANSMIT]))
     cg.add(var.set_check_freq(config[CONF_CHECK_FREQ]))
+    cg.add(var.set_raw_trace(config[CONF_RAW_TRACE]))

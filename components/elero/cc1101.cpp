@@ -22,11 +22,11 @@ CC1101::CC1101(esphome::spi::SPIDevice<esphome::spi::BIT_ORDER_MSB_FIRST,
     writeReg(0x0B, 0x08);
     writeReg(0x0C, 0x00);
     writeReg(0x0D, 0x21);
-    writeReg(0x0E, 0x71);
-    writeReg(0x0F, 0xC0);
+    writeReg(0x0E, 0x71); // 71 may need tweaking
+    writeReg(0x0F, 0xC0); // 7A may need tweaking
     writeReg(0x10, 0x7B);
     writeReg(0x11, 0x83);
-    writeReg(0x12, 0x13);
+    writeReg(0x12, 0x13); // MDMCFG2 Modem Configuration 0x13
     writeReg(0x13, 0x52);
     writeReg(0x14, 0xF8);
     writeReg(0x0A, 0x00);
@@ -50,7 +50,7 @@ CC1101::CC1101(esphome::spi::SPIDevice<esphome::spi::BIT_ORDER_MSB_FIRST,
     writeReg(0x2E, 0x09);
     writeReg(0x00, 0x06);
     writeReg(0x02, 0x09);
-    writeReg(0x07, 0x8C);
+    writeReg(0x07, 0x8C); // only pkts that pass CRC check
     writeReg(0x08, 0x45);
     writeReg(0x09, 0x00);
     writeReg(0x06, 0x3C);
@@ -58,15 +58,19 @@ CC1101::CC1101(esphome::spi::SPIDevice<esphome::spi::BIT_ORDER_MSB_FIRST,
     writeReg(0x05, 0x91);
     writeReg(0x7E, 0xC2);
     for (int i = 0; i < 8; i++) {
-        writeReg(0x3E, 0xC0);
+        writeReg(0x3E, 0xC0); // full power
     }
     writeCmd(0x34);
 
     ESP_LOGI(TAG, "check 0x%02X", readReg(0x8E));
     ESP_LOGI(TAG, "Waiting for clear channel...");
+    uint32_t wait_start = esphome::millis();
     while (pinVal(gdo0_) == 0) {
         esphome::delay_microseconds_safe(100);
-        ESP_LOGI(TAG, ".");
+        if (esphome::millis() - wait_start > 1000) {
+            ESP_LOGW(TAG, "channel not clear after 1s, continuing anyway");
+            break;
+        }
     }
     ESP_LOGI(TAG, "channel cleared");
 }
@@ -171,6 +175,9 @@ void CC1101::writeBuf(const std::vector<uint8_t>& buf) {
 
 uint8_t CC1101::readReg(uint8_t reg) {
     spi_->enable();
+    // First transfer sends the address and returns the status byte (discarded).
+    // Second transfer clocks out the actual register value.
+    // Both transfers send reg, matching the ESP Python spi.read(2, reg) behavior.
     spi_->transfer_byte(reg);
     uint8_t val = spi_->transfer_byte(reg);
     spi_->disable();
