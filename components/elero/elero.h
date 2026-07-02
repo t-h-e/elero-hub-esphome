@@ -5,7 +5,7 @@
 #include "esphome/core/gpio.h"
 #include "cc1101.h"
 #include "eleroProtocol.h"
-#include "cover/EleroCover.h"
+#include "EleroCover.h"
 
 #include <deque>
 #include <map>

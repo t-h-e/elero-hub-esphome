@@ -2,7 +2,7 @@
 
 #include "esphome/core/component.h"
 #include "esphome/components/cover/cover.h"
-#include "../eleroProtocol.h"
+#include "eleroProtocol.h"
 
 #include <queue>
 

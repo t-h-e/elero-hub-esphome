@@ -18,16 +18,16 @@ public:
     void set_raw_trace(bool raw) { rawTrace_ = raw; }
     bool is_rx_pending() const { return pktRec_; }
 
+    void transmit(const std::vector<uint8_t>& msg);
+
+    std::vector<uint8_t> checkBuffer();
+
 private:
 
     // Timeout constants (nanoseconds)
     static constexpr uint64_t TIMEOUT_NS = 50000000;
 
     static void gdo2Int(CC1101 *arg);
-
-    void transmit(const std::vector<uint8_t>& msg);
-
-    std::vector<uint8_t> checkBuffer();
 
     void writeCmd(uint8_t cmd);
     void writeReg(uint8_t reg, uint8_t val);

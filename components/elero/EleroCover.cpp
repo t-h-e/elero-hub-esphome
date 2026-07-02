@@ -1,5 +1,5 @@
 #include "EleroCover.h"
-#include "../elero.h"
+#include "elero.h"
 #include "esphome/core/log.h"
 
 namespace elero {
@@ -245,7 +245,7 @@ void EleroCover::recompute_position() {
 
     const uint32_t now = esphome::millis();
     this->position += dir * (now - this->last_recompute_time_) / action_dur;
-    this->position = clamp(this->position, 0.0f, 1.0f);
+    this->position = esphome::clamp(this->position, 0.0f, 1.0f);
     this->last_recompute_time_ = now;
 }
 
