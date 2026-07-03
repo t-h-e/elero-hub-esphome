@@ -10,8 +10,7 @@ CC1101::CC1101(esphome::spi::SPIDevice<esphome::spi::BIT_ORDER_MSB_FIRST,
                                         esphome::spi::CLOCK_POLARITY_LOW,
                                         esphome::spi::CLOCK_PHASE_LEADING,
                                         esphome::spi::DATA_RATE_5MHZ> *spi,
-               esphome::InternalGPIOPin *gdo0, esphome::InternalGPIOPin *gdo2) : spi_(spi), gdo0_(gdo0), gdo2_(gdo2) {
-    spi_->disable();
+                esphome::InternalGPIOPin *gdo0, esphome::InternalGPIOPin *gdo2) : spi_(spi), gdo0_(gdo0), gdo2_(gdo2) {
     gdo2_->attach_interrupt(CC1101::gdo2Int, this, esphome::gpio::INTERRUPT_FALLING_EDGE);
 
     pktRec_ = false;
@@ -82,6 +81,7 @@ void IRAM_ATTR CC1101::gdo2Int(CC1101 *arg) {
 }
 
 void CC1101::transmit(const std::vector<uint8_t>& msg) {
+    ESP_LOGI(TAG, "transmit");
     writeCmd(0x36);
     writeCmd(0x3A);
     writeCmd(0x3B);

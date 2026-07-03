@@ -125,7 +125,7 @@ void EleroHub::send_command(const uint8_t blind_address[3], uint8_t channel,
 void EleroHub::process_tx_queue() {
     while (!this->tx_queue_.empty()) {
         // If a frame is currently being received, let the next loop iteration
-        // drain it before we yank the radio into TX mode.
+        //    drain it before we yank the radio into TX mode.
         if (this->radio_->is_rx_pending()) {
             ESP_LOGD(TAG, "deferring TX: RX frame pending");
             return;
