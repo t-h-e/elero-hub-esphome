@@ -249,4 +249,37 @@ void EleroCover::recompute_position() {
     this->last_recompute_time_ = now;
 }
 
+void EleroCover::enter_programming_mode() {
+    if (!this->has_trained_remote_) {
+        ESP_LOGE(TAG, "Cannot enter programming mode: trained_remote_address not configured");
+        return;
+    }
+    ESP_LOGI(TAG, "Entering programming mode (Async from %02X:%02X:%02X ch %d)",
+             this->trained_remote_addr_[0], this->trained_remote_addr_[1],
+             this->trained_remote_addr_[2], this->trained_channel_);
+    this->hub_->send_command_with_source(this->blind_addr_, this->trained_channel_,
+                                         EleroProtocol::CMD_IDX_ASYNC,
+                                         this->trained_remote_addr_, this->trained_channel_);
+}
+
+void EleroCover::start_training() {
+    ESP_LOGI(TAG, "Starting training sequence (P1/P2/P3 from hub remote address)");
+    this->hub_->start_training(this->blind_addr_, this->channel_);
+}
+
+void EleroCover::train_up() {
+    ESP_LOGI(TAG, "Sending Pup");
+    this->hub_->send_command(this->blind_addr_, this->channel_, EleroProtocol::CMD_IDX_PUP);
+}
+
+void EleroCover::train_down() {
+    ESP_LOGI(TAG, "Sending Pdown");
+    this->hub_->send_command(this->blind_addr_, this->channel_, EleroProtocol::CMD_IDX_PDOWN);
+}
+
+void EleroCover::delete_remote() {
+    ESP_LOGI(TAG, "Sending Pdel (delete remote binding)");
+    this->hub_->send_command(this->blind_addr_, this->channel_, EleroProtocol::CMD_IDX_PDEL);
+}
+
 } // namespace elero

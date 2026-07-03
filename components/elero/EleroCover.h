@@ -31,12 +31,25 @@ public:
     void set_poll_interval(uint32_t intvl) { poll_intvl_ = intvl; }
     void set_supports_tilt(bool tilt) { supports_tilt_ = tilt; }
     void set_poll_offset(uint32_t offset) { poll_offset_ = offset; }
+    void set_trained_remote_address(uint8_t a, uint8_t b, uint8_t c) {
+        trained_remote_addr_[0] = a;
+        trained_remote_addr_[1] = b;
+        trained_remote_addr_[2] = c;
+    }
+    void set_trained_channel(uint8_t channel) { trained_channel_ = channel; }
+    void set_has_trained_remote(bool has) { has_trained_remote_ = has; }
 
     void set_rx_state(uint8_t state);
     void handle_commands();
     void recompute_position();
     void start_movement(esphome::cover::CoverOperation op);
     bool is_at_target();
+
+    void enter_programming_mode();
+    void start_training();
+    void train_up();
+    void train_down();
+    void delete_remote();
 
     const uint8_t *get_blind_address_ptr() const { return blind_addr_; }
     uint32_t get_blind_address_key() const {
@@ -50,6 +63,9 @@ protected:
     EleroHub *hub_{nullptr};
     uint8_t blind_addr_[3] = {0, 0, 0};
     uint8_t channel_{0};
+    uint8_t trained_remote_addr_[3] = {0, 0, 0};
+    uint8_t trained_channel_{0};
+    bool has_trained_remote_{false};
     uint32_t open_duration_{0};
     uint32_t close_duration_{0};
     uint32_t poll_intvl_{0};

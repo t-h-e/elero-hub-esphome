@@ -1,11 +1,47 @@
 import esphome.codegen as cg
 import esphome.config_validation as cv
-from esphome.components import cover
-from esphome.const import CONF_ID
-from . import CONF_ELERO_ID, EleroHub, EleroCover
+from esphome.components import cover, button
+from esphome.const import CONF_ID, CONF_NAME
+from esphome.core import CORE, ID
+from . import (
+    CONF_ELERO_ID,
+    CONF_TRAINED_REMOTE_ADDRESS,
+    CONF_TRAINED_CHANNEL,
+    EleroHub,
+    EleroCover,
+    EleroButton,
+    elero_ns,
+)
 
 CONF_ADDRESS = "address"
 CONF_CHANNEL = "channel"
+
+TRAINING_ACTIONS = {
+    "enter_programming_mode": "ACTION_ENTER_PROG",
+    "start_training": "ACTION_START_TRAINING",
+    "train_up": "ACTION_TRAIN_UP",
+    "train_down": "ACTION_TRAIN_DOWN",
+    "delete": "ACTION_DELETE",
+}
+
+TRAINING_BUTTON_LABELS = {
+    "enter_programming_mode": "Enter Programming Mode",
+    "start_training": "Start Training",
+    "train_up": "Train Up",
+    "train_down": "Train Down",
+    "delete": "Delete Remote",
+}
+
+
+def _trained_fields(config):
+    has_addr = CONF_TRAINED_REMOTE_ADDRESS in config
+    has_ch = CONF_TRAINED_CHANNEL in config
+    if has_addr != has_ch:
+        raise cv.Invalid(
+            "trained_remote_address and trained_channel must both be set or both omitted"
+        )
+    return config
+
 
 CONFIG_SCHEMA = cover.cover_schema(EleroCover).extend(
     {
@@ -15,11 +51,17 @@ CONFIG_SCHEMA = cover.cover_schema(EleroCover).extend(
             cv.Length(min=3, max=3),
         ),
         cv.Required(CONF_CHANNEL): cv.uint8_t,
+        cv.Optional(CONF_TRAINED_REMOTE_ADDRESS): cv.All(
+            cv.ensure_list(cv.uint8_t),
+            cv.Length(min=3, max=3),
+        ),
+        cv.Optional(CONF_TRAINED_CHANNEL): cv.uint8_t,
     }
 ).extend(cv.COMPONENT_SCHEMA)
 
 
 async def to_code(config):
+    config = _trained_fields(config)
     var = cg.new_Pvariable(config[CONF_ID])
     await cg.register_component(var, config)
     await cover.register_cover(var, config)
@@ -32,3 +74,25 @@ async def to_code(config):
     cg.add(var.set_address(addr[0], addr[1], addr[2]))
 
     cg.add(var.set_channel(config[CONF_CHANNEL]))
+
+    if CONF_TRAINED_REMOTE_ADDRESS in config:
+        trained_addr = config[CONF_TRAINED_REMOTE_ADDRESS]
+        cg.add(var.set_trained_remote_address(trained_addr[0], trained_addr[1], trained_addr[2]))
+        cg.add(var.set_trained_channel(config[CONF_TRAINED_CHANNEL]))
+        cg.add(var.set_has_trained_remote(True))
+
+        cover_name = config.get(CONF_NAME, config[CONF_ID])
+        for action, action_enum in TRAINING_ACTIONS.items():
+            label = TRAINING_BUTTON_LABELS[action]
+            btn_id_str = f"{config[CONF_ID]}_{action}"
+            btn_id = ID(btn_id_str, is_declaration=True, type=EleroButton)
+            CORE.component_ids.add(btn_id_str)
+            action_expr = elero_ns.enum(action_enum)
+            btn = cg.new_Pvariable(btn_id, var, action_expr)
+            btn_config = {
+                CONF_ID: btn_id,
+                CONF_NAME: f"{cover_name} {label}",
+                cv.CONF_DISABLED_BY_DEFAULT: False,
+            }
+            await cg.register_component(btn, btn_config)
+            await button.register_button(btn, btn_config)

@@ -1,17 +1,18 @@
 import esphome.codegen as cg
 import esphome.config_validation as cv
-from esphome.components import cover, spi
+from esphome.components import cover, spi, button
 from esphome.const import CONF_ID
 from esphome import pins
 
 CODEOWNERS = ["@t-h-e"]
 DEPENDENCIES = ["spi"]
-AUTO_LOAD = ["cover"]
+AUTO_LOAD = ["cover", "button"]
 MULTI_CONF = True
 
 elero_ns = cg.esphome_ns.namespace("elero")
 EleroHub = elero_ns.class_("EleroHub", cg.Component, spi.SPIDevice)
 EleroCover = elero_ns.class_("EleroCover", cover.Cover, cg.Component)
+EleroButton = elero_ns.class_("EleroButton", button.Button, cg.Component)
 
 CONF_ELERO_ID = "elero_id"
 CONF_GDO0_PIN = "gdo0_pin"
@@ -20,6 +21,8 @@ CONF_REMOTE_ADDRESS = "remote_address"
 CONF_RETRANSMIT = "retransmit"
 CONF_CHECK_FREQ = "check_freq"
 CONF_RAW_TRACE = "raw_trace"
+CONF_TRAINED_REMOTE_ADDRESS = "trained_remote_address"
+CONF_TRAINED_CHANNEL = "trained_channel"
 
 CONFIG_SCHEMA = (
     cv.Schema(

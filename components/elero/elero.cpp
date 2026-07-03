@@ -57,9 +57,15 @@ void EleroHub::loop() {
     //    any pending RX, and transmit() re-arms RX when done, so this is safe.
     this->process_tx_queue();
 
-    // 3. Periodic status polling — one cover per second at the start of each
-    //    check_freq cycle, matching eleropy's per-channel rotation.
     uint32_t now = esphome::millis();
+
+    // 3. Advance the P1/P2/P3 training sequencer if a step is due.
+    if (this->training_.active && now >= this->training_.next_step_time) {
+        this->training_step_();
+    }
+
+    // 4. Periodic status polling — one cover per second at the start of each
+    //    check_freq cycle, matching eleropy's per-channel rotation.
     if (!this->covers_.empty()) {
         uint32_t elapsed_s = (now - this->last_check_time_) / 1000;
         if (elapsed_s >= this->check_freq_ && !this->checking_) {
@@ -95,6 +101,14 @@ void EleroHub::dump_config() {
     ESP_LOGCONFIG(TAG, "  Check Frequency: %ds", this->check_freq_);
     ESP_LOGCONFIG(TAG, "  Raw Trace: %s", this->raw_trace_ ? "true" : "false");
     ESP_LOGCONFIG(TAG, "  Registered Covers: %d", this->covers_.size());
+    if (this->training_.active) {
+        ESP_LOGCONFIG(TAG, "  Training: active (step %d, blind %02X:%02X:%02X ch %d)",
+                      this->training_.step,
+                      this->training_.blind_address[0],
+                      this->training_.blind_address[1],
+                      this->training_.blind_address[2],
+                      this->training_.channel);
+    }
 }
 
 void EleroHub::register_cover(EleroCover *cover) {
@@ -113,13 +127,70 @@ void EleroHub::register_cover(EleroCover *cover) {
 
 void EleroHub::send_command(const uint8_t blind_address[3], uint8_t channel,
                              EleroProtocol::CommandIndex command) {
+    this->send_command_with_source(blind_address, channel, command,
+                                   this->remote_addr_, channel);
+}
+
+void EleroHub::send_command_with_source(const uint8_t blind_address[3], uint8_t channel,
+                                        EleroProtocol::CommandIndex command,
+                                        const uint8_t source_addr[3], uint8_t source_channel) {
     PendingTx tx;
     tx.blind_address[0] = blind_address[0];
     tx.blind_address[1] = blind_address[1];
     tx.blind_address[2] = blind_address[2];
     tx.channel = channel;
     tx.command = command;
+    tx.source_addr[0] = source_addr[0];
+    tx.source_addr[1] = source_addr[1];
+    tx.source_addr[2] = source_addr[2];
+    tx.source_channel = source_channel;
     this->tx_queue_.push_back(tx);
+}
+
+void EleroHub::start_training(const uint8_t blind_address[3], uint8_t channel) {
+    if (this->training_.active) {
+        ESP_LOGW(TAG, "Training already in progress, ignoring start_training");
+        return;
+    }
+    this->training_.active = true;
+    this->training_.blind_address[0] = blind_address[0];
+    this->training_.blind_address[1] = blind_address[1];
+    this->training_.blind_address[2] = blind_address[2];
+    this->training_.channel = channel;
+    this->training_.step = 0;
+    this->training_.next_step_time = esphome::millis();
+    ESP_LOGI(TAG, "Training sequence started for blind %02X:%02X:%02X ch %d",
+             blind_address[0], blind_address[1], blind_address[2], channel);
+}
+
+void EleroHub::training_step_() {
+    switch (this->training_.step) {
+        case 0:
+            this->send_command(this->training_.blind_address, this->training_.channel,
+                               EleroProtocol::CMD_IDX_P1);
+            ESP_LOGI(TAG, "Training: sent P1");
+            this->training_.next_step_time = esphome::millis() + 2100;
+            this->training_.step = 1;
+            break;
+        case 1:
+            this->send_command(this->training_.blind_address, this->training_.channel,
+                               EleroProtocol::CMD_IDX_P2);
+            ESP_LOGI(TAG, "Training: sent P2");
+            this->training_.next_step_time = esphome::millis() + 500;
+            this->training_.step = 2;
+            break;
+        case 2:
+            this->send_command(this->training_.blind_address, this->training_.channel,
+                               EleroProtocol::CMD_IDX_P3);
+            ESP_LOGI(TAG, "Training: sent P3; sequence complete, now use Train Up/Down");
+            this->training_.active = false;
+            this->training_.step = 0;
+            break;
+        default:
+            this->training_.active = false;
+            this->training_.step = 0;
+            break;
+    }
 }
 
 void EleroHub::process_tx_queue() {
@@ -132,7 +203,7 @@ void EleroHub::process_tx_queue() {
         }
         const PendingTx &tx = this->tx_queue_.front();
         std::vector<uint8_t> msg = this->protocol_.construct_msg(
-            this->remote_addr_, tx.blind_address, tx.channel, tx.command, this->g_index_);
+            tx.source_addr, tx.blind_address, tx.source_channel, tx.command, this->g_index_);
         // Send all retransmits back-to-back with no inter-packet delay, matching eleropy.
         for (uint8_t i = 0; i < this->retransmit_; i++) {
             this->radio_->transmit(msg);

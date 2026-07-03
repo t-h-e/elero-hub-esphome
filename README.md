@@ -99,6 +99,10 @@ cover:
 | `name` | string | yes | - | Cover name in Home Assistant |
 | `address` | list[uint8] | yes | - | 3-byte blind address |
 | `channel` | uint8 | yes | - | Blind channel number (1-255) |
+| `trained_remote_address` | list[uint8] | no | - | 3-byte address of an existing hardware remote the motor already recognizes (enables training buttons) |
+| `trained_channel` | uint8 | no | - | Channel the existing hardware remote uses for this blind (required if `trained_remote_address` is set) |
+
+When `trained_remote_address` and `trained_channel` are configured, five training buttons are automatically created for the cover (see [Training a New Remote](#training-a-new-remote) below).
 
 ## Finding Blind Addresses
 
@@ -134,6 +138,59 @@ The cover entity supports three commands from Home Assistant:
 - **Open** — sends the "Up" command to the blind
 - **Close** — sends the "Down" command to the blind
 - **Stop** — sends the "Stop" command to the blind
+
+## Training a New Remote
+
+To train the hub's `remote_address` onto a motor that is already bound to a
+hardware remote, set `trained_remote_address` and `trained_channel` on the
+cover. This must match the address and channel of an existing remote the motor
+already recognizes. Five buttons are then auto-created for the cover:
+
+| Button | Source address | Channel | Action |
+|---|---|---|---|
+| Enter Programming Mode | `trained_remote_address` | `trained_channel` | Sends `Async` — puts the motor into programming standby |
+| Start Training | `remote_address` (hub) | cover's `channel` | Runs the P1 -> P2 -> P3 sequence (2.1s / 0.5s delays) |
+| Train Up | `remote_address` | cover's `channel` | Sends `Pup` |
+| Train Down | `remote_address` | cover's `channel` | Sends `Pdown` |
+| Delete Remote | `remote_address` | cover's `channel` | Sends `Pdel` — removes the binding for this remote/channel |
+
+### Training procedure
+
+1. Tap **Enter Programming Mode** — the blind enters async standby (it may
+   jiggle briefly to confirm).
+2. Tap **Start Training** — the hub sends P1, waits 2.1s, sends P2, waits 0.5s,
+   sends P3. The motor is now in binding mode.
+3. Tap **Train Up** / **Train Down** repeatedly while watching the blind move.
+   Alternate directions, roughly twice each way. The blind pauses briefly when
+   a press registers.
+4. On completion the motor emits a completion frame; the hub automatically
+   sends `Pdone` to confirm. The hub's `remote_address` is now learned.
+5. (Optional) **Delete Remote** removes the binding for the new remote's
+   address/channel.
+
+> The two-button flow (Enter Programming Mode, then Start Training) mirrors
+> eleropy, where `Async` and `Prog` are separate user-triggered steps so you
+> control the timing between them.
+
+### Example with training
+
+```yaml
+elero:
+  id: elero_hub
+  cs_pin: GPIO16
+  gdo0_pin: GPIO11
+  gdo2_pin: GPIO10
+  remote_address: [0x12, 0x34, 0x56]   # the NEW software remote to learn
+  retransmit: 3
+
+cover:
+  - platform: elero
+    name: "Living Room Blind"
+    address: [0x09, 0x7A, 0x48]
+    channel: 1
+    trained_remote_address: [0xAA, 0xBB, 0xCC]  # existing hardware remote
+    trained_channel: 5                          # channel the hardware remote uses
+```
 
 ## Credits
 

@@ -48,6 +48,10 @@ public:
 
     void register_cover(EleroCover *cover);
     void send_command(const uint8_t blind_address[3], uint8_t channel, EleroProtocol::CommandIndex command);
+    void send_command_with_source(const uint8_t blind_address[3], uint8_t channel,
+                                  EleroProtocol::CommandIndex command,
+                                  const uint8_t source_addr[3], uint8_t source_channel);
+    void start_training(const uint8_t blind_address[3], uint8_t channel);
 
     void set_gdo0_pin(esphome::InternalGPIOPin *pin) { gdo0_pin_ = pin; }
     void set_gdo2_pin(esphome::InternalGPIOPin *pin) { gdo2_pin_ = pin; }
@@ -65,6 +69,16 @@ private:
         uint8_t blind_address[3];
         uint8_t channel;
         EleroProtocol::CommandIndex command;
+        uint8_t source_addr[3];
+        uint8_t source_channel;
+    };
+
+    struct TrainingState {
+        bool active{false};
+        uint8_t blind_address[3]{};
+        uint8_t channel{0};
+        uint8_t step{0};
+        uint32_t next_step_time{0};
     };
 
     CC1101 *radio_{nullptr};
@@ -81,12 +95,14 @@ private:
     uint8_t check_channel_{0};
     bool checking_{false};
     bool raw_trace_{false};
+    TrainingState training_;
 
     esphome::InternalGPIOPin *gdo0_pin_{nullptr};
     esphome::InternalGPIOPin *gdo2_pin_{nullptr};
 
     EleroCover *find_cover(const uint8_t src[3]);
     void process_tx_queue();
+    void training_step_();
 };
 
 } // namespace elero
