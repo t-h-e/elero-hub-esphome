@@ -81,7 +81,7 @@ void IRAM_ATTR CC1101::gdo2Int(CC1101 *arg) {
 }
 
 void CC1101::transmit(const std::vector<uint8_t>& msg) {
-    ESP_LOGI(TAG, "transmit");
+    ESP_LOGV(TAG, "transmit");
     writeCmd(0x36);
     writeCmd(0x3A);
     writeCmd(0x3B);
