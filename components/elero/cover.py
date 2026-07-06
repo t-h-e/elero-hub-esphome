@@ -60,6 +60,18 @@ CONFIG_SCHEMA = cover.cover_schema(EleroCover).extend(
 ).extend(cv.COMPONENT_SCHEMA)
 
 
+def _final_validate(config):
+    if CONF_TRAINED_REMOTE_ADDRESS not in config:
+        return
+    # add dynamic buttons to component count (ESPHOME_COMPONENT_COUNT) otherwise other components might get dropped
+    cover_id = str(config[CONF_ID])
+    for action in TRAINING_ACTIONS:
+        CORE.component_ids.add(f"{cover_id}_{action}")
+
+
+FINAL_VALIDATE_SCHEMA = _final_validate
+
+
 async def to_code(config):
     config = _trained_fields(config)
     var = cg.new_Pvariable(config[CONF_ID])
@@ -68,7 +80,6 @@ async def to_code(config):
 
     hub = await cg.get_variable(config[CONF_ELERO_ID])
     cg.add(var.set_hub(hub))
-    cg.add(hub.register_cover(var))
 
     addr = config[CONF_ADDRESS]
     cg.add(var.set_address(addr[0], addr[1], addr[2]))
@@ -81,6 +92,11 @@ async def to_code(config):
         cg.add(var.set_trained_channel(config[CONF_TRAINED_CHANNEL]))
         cg.add(var.set_has_trained_remote(True))
 
+    # Register with the hub *after* address/channel are set, since
+    # register_cover() keys covers by blind address and rejects duplicates.
+    cg.add(hub.register_cover(var))
+
+    if CONF_TRAINED_REMOTE_ADDRESS in config:
         cover_name = config.get(CONF_NAME, config[CONF_ID])
         for action, action_enum in TRAINING_ACTIONS.items():
             label = TRAINING_BUTTON_LABELS[action]
