@@ -73,12 +73,22 @@ bool EleroCover::is_at_target() {
     }
 }
 
+void EleroCover::send_command_to_hub(EleroProtocol::CommandIndex command) {
+    if (this->has_override_remote_) {
+        this->hub_->send_command_with_source(this->blind_addr_, this->channel_,
+                                             command,
+                                             this->override_remote_addr_, this->channel_);
+    } else {
+        this->hub_->send_command(this->blind_addr_, this->channel_, command);
+    }
+}
+
 void EleroCover::handle_commands() {
     // Forward queued commands to the hub. The hub serializes all radio access
     // through its TX queue (drained after RX in EleroHub::loop), so no local
     // throttling or retransmit logic is needed here.
     while (!this->commands_to_send_.empty()) {
-        this->hub_->send_command(this->blind_addr_, this->channel_, this->commands_to_send_.front());
+        this->send_command_to_hub(this->commands_to_send_.front());
         this->commands_to_send_.pop();
     }
 }

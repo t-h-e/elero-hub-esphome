@@ -23,6 +23,7 @@ CONF_CHECK_FREQ = "check_freq"
 CONF_RAW_TRACE = "raw_trace"
 CONF_TRAINED_REMOTE_ADDRESS = "trained_remote_address"
 CONF_TRAINED_CHANNEL = "trained_channel"
+CONF_OVERRIDE_REMOTE_ADDRESS = "override_remote_address"
 
 CONFIG_SCHEMA = (
     cv.Schema(

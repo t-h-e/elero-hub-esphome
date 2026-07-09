@@ -7,6 +7,7 @@ from . import (
     CONF_ELERO_ID,
     CONF_TRAINED_REMOTE_ADDRESS,
     CONF_TRAINED_CHANNEL,
+    CONF_OVERRIDE_REMOTE_ADDRESS,
     EleroHub,
     EleroCover,
     EleroButton,
@@ -43,6 +44,14 @@ def _trained_fields(config):
     return config
 
 
+def _validate_exclusive_remote_source(config):
+    if (CONF_TRAINED_REMOTE_ADDRESS in config) and (CONF_OVERRIDE_REMOTE_ADDRESS in config):
+        raise cv.Invalid(
+            "trained_remote_address and override_remote_address are mutually exclusive"
+        )
+    return config
+
+
 CONFIG_SCHEMA = cover.cover_schema(EleroCover).extend(
     {
         cv.GenerateID(CONF_ELERO_ID): cv.use_id(EleroHub),
@@ -56,6 +65,10 @@ CONFIG_SCHEMA = cover.cover_schema(EleroCover).extend(
             cv.Length(min=3, max=3),
         ),
         cv.Optional(CONF_TRAINED_CHANNEL): cv.uint8_t,
+        cv.Optional(CONF_OVERRIDE_REMOTE_ADDRESS): cv.All(
+            cv.ensure_list(cv.uint8_t),
+            cv.Length(min=3, max=3),
+        ),
     }
 ).extend(cv.COMPONENT_SCHEMA)
 
@@ -74,6 +87,7 @@ FINAL_VALIDATE_SCHEMA = _final_validate
 
 async def to_code(config):
     config = _trained_fields(config)
+    config = _validate_exclusive_remote_source(config)
     var = cg.new_Pvariable(config[CONF_ID])
     await cg.register_component(var, config)
     await cover.register_cover(var, config)
@@ -91,6 +105,11 @@ async def to_code(config):
         cg.add(var.set_trained_remote_address(trained_addr[0], trained_addr[1], trained_addr[2]))
         cg.add(var.set_trained_channel(config[CONF_TRAINED_CHANNEL]))
         cg.add(var.set_has_trained_remote(True))
+
+    if CONF_OVERRIDE_REMOTE_ADDRESS in config:
+        override_addr = config[CONF_OVERRIDE_REMOTE_ADDRESS]
+        cg.add(var.set_override_remote_address(override_addr[0], override_addr[1], override_addr[2]))
+        cg.add(var.set_has_override_remote(True))
 
     # Register with the hub *after* address/channel are set, since
     # register_cover() keys covers by blind address and rejects duplicates.

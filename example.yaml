@@ -20,3 +20,4 @@ cover:
     name: "Living Room Blind"
     address: [0x44, 0x2C, 0x29]
     channel: 1
+    # override_remote_address: [0xAA, 0xBB, 0xCC]  # send commands from this existing remote instead of the hub's remote_address

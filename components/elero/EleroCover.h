@@ -38,6 +38,14 @@ public:
     }
     void set_trained_channel(uint8_t channel) { trained_channel_ = channel; }
     void set_has_trained_remote(bool has) { has_trained_remote_ = has; }
+    void set_override_remote_address(uint8_t a, uint8_t b, uint8_t c) {
+        override_remote_addr_[0] = a;
+        override_remote_addr_[1] = b;
+        override_remote_addr_[2] = c;
+    }
+    void set_has_override_remote(bool has) { has_override_remote_ = has; }
+
+    void send_command_to_hub(EleroProtocol::CommandIndex command);
 
     void set_rx_state(uint8_t state);
     void handle_commands();
@@ -66,6 +74,8 @@ protected:
     uint8_t trained_remote_addr_[3] = {0, 0, 0};
     uint8_t trained_channel_{0};
     bool has_trained_remote_{false};
+    uint8_t override_remote_addr_[3] = {0, 0, 0};
+    bool has_override_remote_{false};
     uint32_t open_duration_{0};
     uint32_t close_duration_{0};
     uint32_t poll_intvl_{0};

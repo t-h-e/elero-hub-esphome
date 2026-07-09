@@ -79,8 +79,7 @@ void EleroHub::loop() {
                 if (this->check_channel_ < this->covers_.size()) {
                     EleroCover *cover = this->covers_[this->check_channel_];
                     if (cover->get_channel() > 0) {
-                        this->send_command(cover->get_blind_address_ptr(), cover->get_channel(),
-                                           EleroProtocol::CMD_IDX_CHECK);
+                        cover->send_command_to_hub(EleroProtocol::CMD_IDX_CHECK);
                     }
                     this->check_channel_++;
                 }

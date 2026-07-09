@@ -101,8 +101,19 @@ cover:
 | `channel` | uint8 | yes | - | Blind channel number (1-255) |
 | `trained_remote_address` | list[uint8] | no | - | 3-byte address of an existing hardware remote the motor already recognizes (enables training buttons) |
 | `trained_channel` | uint8 | no | - | Channel the existing hardware remote uses for this blind (required if `trained_remote_address` is set) |
+| `override_remote_address` | list[uint8] | no | - | 3-byte address of an existing hardware remote to send commands from instead of the hub's `remote_address` (mutually exclusive with `trained_remote_address`) |
 
 When `trained_remote_address` and `trained_channel` are configured, five training buttons are automatically created for the cover (see [Training a New Remote](#training-a-new-remote) below).
+
+### Using an existing remote address (`override_remote_address`)
+
+If a motor is already bound to a hardware remote and you do not want to train
+the hub's `remote_address` onto it, set `override_remote_address` on the
+cover. All commands for that cover — open, close, stop, tilt, and status
+polling — are then sent using this address (with the cover's `channel`) as
+the source instead of the hub's `remote_address`. This is mutually exclusive
+with `trained_remote_address`: use training to bind the hub's virtual remote,
+or `override_remote_address` to reuse an already-bound remote.
 
 ## Finding Blind Addresses
 
