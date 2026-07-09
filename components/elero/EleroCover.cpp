@@ -182,7 +182,7 @@ void EleroCover::control(const CoverCall &call) {
             this->start_movement(COVER_OPERATION_CLOSING);
         }
     }
-    if (call.get_tilt().has_value()) {
+    if (this->supports_tilt_ && call.get_tilt().has_value()) {
         auto tilt = *call.get_tilt();
         if (tilt > 0) {
             this->commands_to_send_.push(EleroProtocol::CMD_IDX_TILT);

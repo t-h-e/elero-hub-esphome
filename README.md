@@ -102,6 +102,7 @@ cover:
 | `trained_remote_address` | list[uint8] | no | - | 3-byte address of an existing hardware remote the motor already recognizes (enables training buttons) |
 | `trained_channel` | uint8 | no | - | Channel the existing hardware remote uses for this blind (required if `trained_remote_address` is set) |
 | `override_remote_address` | list[uint8] | no | - | 3-byte address of an existing hardware remote to send commands from instead of the hub's `remote_address` (mutually exclusive with `trained_remote_address`) |
+| `supports_tilt` | bool | no | false | Whether the cover supports tilt. When true, Home Assistant exposes tilt controls; sending tilt sends the Elero "Tilt" command (go to stored tilt position) |
 
 When `trained_remote_address` and `trained_channel` are configured, five training buttons are automatically created for the cover (see [Training a New Remote](#training-a-new-remote) below).
 

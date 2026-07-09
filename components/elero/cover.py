@@ -16,6 +16,7 @@ from . import (
 
 CONF_ADDRESS = "address"
 CONF_CHANNEL = "channel"
+CONF_SUPPORTS_TILT = "supports_tilt"
 
 TRAINING_ACTIONS = {
     "enter_programming_mode": "ACTION_ENTER_PROG",
@@ -69,6 +70,7 @@ CONFIG_SCHEMA = cover.cover_schema(EleroCover).extend(
             cv.ensure_list(cv.uint8_t),
             cv.Length(min=3, max=3),
         ),
+        cv.Optional(CONF_SUPPORTS_TILT, default=False): cv.boolean,
     }
 ).extend(cv.COMPONENT_SCHEMA)
 
@@ -110,6 +112,8 @@ async def to_code(config):
         override_addr = config[CONF_OVERRIDE_REMOTE_ADDRESS]
         cg.add(var.set_override_remote_address(override_addr[0], override_addr[1], override_addr[2]))
         cg.add(var.set_has_override_remote(True))
+
+    cg.add(var.set_supports_tilt(config[CONF_SUPPORTS_TILT]))
 
     # Register with the hub *after* address/channel are set, since
     # register_cover() keys covers by blind address and rejects duplicates.
