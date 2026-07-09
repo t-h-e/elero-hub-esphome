@@ -124,12 +124,51 @@ or `override_remote_address` to reuse an already-bound remote.
 
 ## Finding Blind Addresses
 
-Blind addresses and channels are specific to your Elero installation. To discover them:
+Blind addresses and channels are specific to your Elero installation. You can
+discover them using this component directly — no separate eleropy setup needed.
 
-1. Use the original [eleropy](https://github.com/yourname/eleropy) MicroPython code with raw tracing enabled (`rawTrace = True`)
-2. Watch the serial output while operating your existing physical remotes
-3. Note the 3-byte addresses and channel numbers that appear
-4. Alternatively, put blinds in async programming mode and use the serial output to capture new addresses
+### Option 1: Sniffing with a coverless hub
+
+Configure a hub with no covers and enable `raw_trace`. The hub logs every
+received RF frame at DEBUG level, including the source blind address, remote
+addresses, and channel. Operate your physical remotes and read the values from
+the ESPHome logs.
+
+```yaml
+elero:
+  cs_pin: GPIO16
+  gdo0_pin: GPIO11
+  gdo2_pin: GPIO10
+  remote_address: [0x00, 0x00, 0x00]   # unused when sniffing
+  raw_trace: true
+
+# No cover: section needed
+```
+
+Look for log lines like:
+
+```
+[D][elero:028] rcv'd: len=20, cnt=42, typ=0xCA, chl=1, src=[44 2C 29], ...
+```
+
+The `src` field is the blind address; `chl` is the channel. For `0xD4`
+(programming) frames, `src` is the blind address and `bwd`/`fwd` are remote
+addresses.
+
+> Enable DEBUG logging for the `elero` component in your `logger:` config to
+> see these messages.
+
+### Option 2: Async programming mode
+
+Put blinds in async programming mode (using a physical remote) and capture the
+`0xD4` frame in the logs — it contains the blind's address.
+
+### Option 3: eleropy
+
+You can still use the original [eleropy](https://github.com/stanleypa/eleropy)
+MicroPython code with raw tracing enabled (`rawTrace = True`).
+
+---
 
 The `remote_address` is a virtual remote address you choose. The last remote in the original eleropy configuration was the virtual one — you can use that same address or create a new one and train your blinds to it.
 
