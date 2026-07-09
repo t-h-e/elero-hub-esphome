@@ -21,4 +21,8 @@ cover:
     address: [0x44, 0x2C, 0x29]
     channel: 1
     supports_tilt: true
+    # open_duration and close_duration enable time-based position interpolation
+    # (seconds). When both are set, Home Assistant shows a position slider.
+    open_duration: 12.5
+    close_duration: 12.5
     # override_remote_address: [0xAA, 0xBB, 0xCC]  # send commands from this existing remote instead of the hub's remote_address

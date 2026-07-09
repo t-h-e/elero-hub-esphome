@@ -17,6 +17,8 @@ from . import (
 CONF_ADDRESS = "address"
 CONF_CHANNEL = "channel"
 CONF_SUPPORTS_TILT = "supports_tilt"
+CONF_OPEN_DURATION = "open_duration"
+CONF_CLOSE_DURATION = "close_duration"
 
 TRAINING_ACTIONS = {
     "enter_programming_mode": "ACTION_ENTER_PROG",
@@ -71,6 +73,8 @@ CONFIG_SCHEMA = cover.cover_schema(EleroCover).extend(
             cv.Length(min=3, max=3),
         ),
         cv.Optional(CONF_SUPPORTS_TILT, default=False): cv.boolean,
+        cv.Optional(CONF_OPEN_DURATION): cv.float_range(min=0.0),
+        cv.Optional(CONF_CLOSE_DURATION): cv.float_range(min=0.0),
     }
 ).extend(cv.COMPONENT_SCHEMA)
 
@@ -114,6 +118,11 @@ async def to_code(config):
         cg.add(var.set_has_override_remote(True))
 
     cg.add(var.set_supports_tilt(config[CONF_SUPPORTS_TILT]))
+
+    if CONF_OPEN_DURATION in config:
+        cg.add(var.set_open_duration(int(config[CONF_OPEN_DURATION] * 1000)))
+    if CONF_CLOSE_DURATION in config:
+        cg.add(var.set_close_duration(int(config[CONF_CLOSE_DURATION] * 1000)))
 
     # Register with the hub *after* address/channel are set, since
     # register_cover() keys covers by blind address and rejects duplicates.

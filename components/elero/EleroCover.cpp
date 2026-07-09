@@ -162,6 +162,10 @@ void EleroCover::set_rx_state(uint8_t state) {
     }
 
     if ((pos != this->position) || (op != this->current_operation) || (current_tilt != this->tilt)) {
+        ESP_LOGD(TAG, "State changed for %02X:%02X:%02X: position %.2f->%.2f, tilt %.2f->%.2f, operation %d->%d (state 0x%02x)",
+                 this->blind_addr_[0], this->blind_addr_[1], this->blind_addr_[2],
+                 this->position, pos, this->tilt, current_tilt,
+                 this->current_operation, op, state);
         this->position = pos;
         this->tilt = current_tilt;
         this->current_operation = op;
