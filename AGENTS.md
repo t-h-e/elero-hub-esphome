@@ -45,7 +45,7 @@ There are no tests, no linter, no typecheck commands in this repo.
 
 - `EleroHub` owns the CC1101 radio and serializes all TX through a `std::deque<PendingTx>`; `loop()` drains RX first, then TX, then advances the training sequencer, then polls covers
 - `EleroCover` queues commands locally (`commands_to_send_`) and forwards them to the hub in its own `loop()` via `handle_commands()`
-- `send_command_with_source` allows overriding the source address/channel (used by the "Enter Programming Mode" button to send `Async` from the trained remote's address)
+- `send_command_with_source` allows overriding the source address/channel (used by `EleroCover::send_command_to_hub()` when `override_remote_address` is set, and by the "Enter Programming Mode" button to send `Async` from the trained remote's address)
 - The `g_index_` counter increments per frame and wraps at 255 — it's shared across all TX, matching eleropy behavior
 - `interpret_msg` only processes frames of 20+ bytes; only `0xCA` (status broadcast) and `0xD4` (programming complete) are acted upon
 - `register_cover` rejects duplicate blind addresses

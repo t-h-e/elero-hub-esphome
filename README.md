@@ -92,7 +92,7 @@ cover:
 | `remote_address` | list[uint8] | yes | - | 3-byte virtual remote address                                                                     |
 | `retransmit` | uint8 | no | 3 | Number of times each command is sent                                                              |
 | `check_freq` | uint32 | no | 300 | Seconds between full status polling cycles (all covers are polled once per cycle, one per second) |
-| `raw_trace` | bool | no | false | Log raw CC1101 TX/RX bytes at DEBUG level. Note that this may interfe with transmitting.          |
+| `raw_trace` | bool | no | false | Log raw CC1101 TX/RX bytes at DEBUG level. Note that this may interfere with transmitting.          |
 
 ### Cover Configuration (`cover: - platform: elero`)
 
@@ -176,25 +176,35 @@ The `remote_address` is a virtual remote address you choose. The last remote in 
 
 Elero blinds report their state via the 868MHz protocol. The component maps these states to ESPHome cover states:
 
-| Elero State | ESPHome State |
-|-------------|---------------|
-| Top | Open |
-| Bottom | Closed |
-| Intermediate | Open |
-| Tilt | Open |
-| Moving Up | Opening |
-| Moving Down | Closing |
-| Stopped | No position change |
-| Blocking / Overheated / Timeout | Closed |
-| Unknown / Off / On | No update |
+| Elero State | Code | ESPHome State |
+|-------------|------|---------------|
+| Top | 0x01 | Open |
+| Bottom | 0x02 | Closed |
+| Intermediate | 0x03 | Open |
+| Tilt | 0x04 | Open, tilt=100% |
+| Blocking | 0x05 | Closed |
+| Overheated | 0x06 | Closed |
+| Timeout | 0x07 | Closed |
+| Start Moving Up | 0x08 | Opening |
+| Start Moving Down | 0x09 | Closing |
+| Moving Up | 0x0a | Opening |
+| Moving Down | 0x0b | Closing |
+| Stopped | 0x0c | No position change, operation idle |
+| Top (top & tilt) | 0x0d | Open |
+| Bottom (bottom & intermediate) | 0x0e | Closed |
+| Off / On | 0x0f / 0x10 | No update |
+| Unknown | 0x00 | No update |
 
 ## Supported Commands
 
-The cover entity supports three commands from Home Assistant:
+The cover entity supports the following commands from Home Assistant:
 
 - **Open** — sends the "Up" command to the blind
 - **Close** — sends the "Down" command to the blind
 - **Stop** — sends the "Stop" command to the blind
+- **Set position** — available when `open_duration` and `close_duration` are both set; sends Up/Down then auto-sends Stop when the interpolated position reaches the target
+- **Tilt** — available when `supports_tilt` is true; sends the "Tilt" command (go to stored tilt position)
+- **Toggle** — opens or closes depending on current state
 
 ## Training a New Remote
 
@@ -252,4 +262,5 @@ cover:
 ## Credits
 
 Based on the [eleropy](https://github.com/stanleypa/eleropy) (GPLv3) MicroPython implementation, which itself builds on the work of [QuadCorei8085](https://github.com/QuadCorei8085/elero_protocol) (MIT) who reverse-engineered the Elero protocol and message encryption.
+
 Honorable mention [esphome-elero](https://github.com/andyboeh/esphome-elero) (No license provided) were I got the idea for this project.
