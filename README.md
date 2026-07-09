@@ -82,17 +82,17 @@ cover:
 
 ### Hub Configuration (`elero:`)
 
-| Key | Type | Required | Default | Description |
-|-----|------|----------|---------|-------------|
-| `id` | ID | no | auto | Hub ID (referenced by covers via `elero_id`) |
-| `spi_id` | ID | yes | - | SPI bus ID from `spi:` block |
-| `cs_pin` | pin | yes | - | CC1101 chip select GPIO |
-| `gdo0_pin` | pin | yes | - | CC1101 GDO0 GPIO (clear channel / TX ready) |
-| `gdo2_pin` | pin | yes | - | CC1101 GDO2 GPIO (RX interrupt, must support interrupts) |
-| `remote_address` | list[uint8] | yes | - | 3-byte virtual remote address |
-| `retransmit` | uint8 | no | 3 | Number of times each command is sent |
+| Key | Type | Required | Default | Description                                                                                       |
+|-----|------|----------|---------|---------------------------------------------------------------------------------------------------|
+| `id` | ID | no | auto | Hub ID (referenced by covers via `elero_id`)                                                      |
+| `spi_id` | ID | yes | - | SPI bus ID from `spi:` block                                                                      |
+| `cs_pin` | pin | yes | - | CC1101 chip select GPIO                                                                           |
+| `gdo0_pin` | pin | yes | - | CC1101 GDO0 GPIO (clear channel / TX ready)                                                       |
+| `gdo2_pin` | pin | yes | - | CC1101 GDO2 GPIO (RX interrupt, must support interrupts)                                          |
+| `remote_address` | list[uint8] | yes | - | 3-byte virtual remote address                                                                     |
+| `retransmit` | uint8 | no | 3 | Number of times each command is sent                                                              |
 | `check_freq` | uint32 | no | 300 | Seconds between full status polling cycles (all covers are polled once per cycle, one per second) |
-| `raw_trace` | bool | no | false | Log raw CC1101 TX/RX bytes at DEBUG level |
+| `raw_trace` | bool | no | false | Log raw CC1101 TX/RX bytes at DEBUG level. Note that this may interfe with transmitting.          |
 
 ### Cover Configuration (`cover: - platform: elero`)
 
@@ -212,4 +212,5 @@ cover:
 
 ## Credits
 
-Based on the [eleropy](https://github.com/yourname/eleropy) MicroPython implementation, which itself builds on the work of [QuadCorei8085](https://github.com/QuadCorei8085/elero_protocol) who reverse-engineered the Elero protocol and message encryption.
+Based on the [eleropy](https://github.com/stanleypa/eleropy) (GPLv3) MicroPython implementation, which itself builds on the work of [QuadCorei8085](https://github.com/QuadCorei8085/elero_protocol) (MIT) who reverse-engineered the Elero protocol and message encryption.
+Honorable mention [esphome-elero](https://github.com/andyboeh/esphome-elero) (No license provided) were I got the idea for this project.
