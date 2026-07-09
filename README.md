@@ -84,19 +84,23 @@ cover:
 
 | Key | Type | Required | Default | Description |
 |-----|------|----------|---------|-------------|
-| `id` | ID | yes | - | Hub ID (referenced by covers) |
+| `id` | ID | no | auto | Hub ID (referenced by covers via `elero_id`) |
 | `spi_id` | ID | yes | - | SPI bus ID from `spi:` block |
 | `cs_pin` | pin | yes | - | CC1101 chip select GPIO |
 | `gdo0_pin` | pin | yes | - | CC1101 GDO0 GPIO (clear channel / TX ready) |
 | `gdo2_pin` | pin | yes | - | CC1101 GDO2 GPIO (RX interrupt, must support interrupts) |
 | `remote_address` | list[uint8] | yes | - | 3-byte virtual remote address |
 | `retransmit` | uint8 | no | 3 | Number of times each command is sent |
+| `check_freq` | uint32 | no | 300 | Seconds between full status polling cycles (all covers are polled once per cycle, one per second) |
+| `raw_trace` | bool | no | false | Log raw CC1101 TX/RX bytes at DEBUG level |
 
 ### Cover Configuration (`cover: - platform: elero`)
 
 | Key | Type | Required | Default | Description |
 |-----|------|----------|---------|-------------|
+| `id` | ID | no | auto | Cover ID |
 | `name` | string | yes | - | Cover name in Home Assistant |
+| `elero_id` | ID | no | auto | ID of the `elero:` hub this cover belongs to |
 | `address` | list[uint8] | yes | - | 3-byte blind address |
 | `channel` | uint8 | yes | - | Blind channel number (1-255) |
 | `trained_remote_address` | list[uint8] | no | - | 3-byte address of an existing hardware remote the motor already recognizes (enables training buttons) |

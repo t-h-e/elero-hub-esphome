@@ -14,6 +14,8 @@ elero:
   gdo2_pin: GPIO4
   remote_address: [0x5F, 0x69, 0x96]
   retransmit: 3
+  check_freq: 300    # seconds between full status polling cycles
+  raw_trace: false   # log raw CC1101 TX/RX bytes at DEBUG level
 
 cover:
   - platform: elero
