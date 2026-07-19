@@ -34,6 +34,10 @@ static const uint8_t ELERO_STATE_ON = 0x10;
 
 static const uint32_t ELERO_POLL_INTERVAL_MOVING = 2000;
 static const uint32_t ELERO_TIMEOUT_MOVEMENT = 120000;
+// Minimum time between TX attempts on the same command, matching esphome-elero's
+// ELERO_DELAY_SEND_PACKETS. Prevents back-to-back retransmits from saturating
+// the channel and starving RX draining.
+static const uint32_t ELERO_TX_THROTTLE_MS = 50;
 
 class EleroHub : public esphome::spi::SPIDevice<esphome::spi::BIT_ORDER_MSB_FIRST,
                                                   esphome::spi::CLOCK_POLARITY_LOW,
@@ -71,6 +75,13 @@ private:
         EleroProtocol::CommandIndex command;
         uint8_t source_addr[3];
         uint8_t source_channel;
+        // Retry state. attempts=0 means "frame not yet constructed". On the
+        // first attempt we build the frame (capturing the current g_index_) and
+        // cache it; on retry we reuse the cached frame so the counter stays
+        // consistent with what was already (possibly) sent on-air.
+        uint8_t attempts{0};
+        uint32_t next_attempt_time{0};
+        std::vector<uint8_t> cached_msg;
     };
 
     struct TrainingState {

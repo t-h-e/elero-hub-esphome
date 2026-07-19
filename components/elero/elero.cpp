@@ -214,22 +214,62 @@ void EleroHub::training_step_() {
 }
 
 void EleroHub::process_tx_queue() {
-    while (!this->tx_queue_.empty()) {
-        // If a frame is currently being received, let the next loop iteration
-        //    drain it before we yank the radio into TX mode.
-        if (this->radio_->is_rx_pending()) {
-            ESP_LOGD(TAG, "deferring TX: RX frame pending");
-            return;
-        }
-        const PendingTx &tx = this->tx_queue_.front();
-        std::vector<uint8_t> msg = this->protocol_.construct_msg(
-            tx.source_addr, tx.blind_address, tx.source_channel, tx.command, this->g_index_);
-        // Send all retransmits back-to-back with no inter-packet delay, matching eleropy.
-        for (uint8_t i = 0; i < this->retransmit_; i++) {
-            this->radio_->transmit(msg);
-        }
-        this->tx_queue_.pop_front();
+    // At most one TX attempt per loop iteration. This keeps the hub loop
+    // responsive to RX (which is drained at the top of loop()) even when the
+    // queue is deep — each loop iteration does one RX drain + at most one TX
+    // attempt + one poll step, then returns. Matches esphome-elero's design.
+    if (this->tx_queue_.empty())
+        return;
+
+    // If a frame is currently being received, let the next loop iteration
+    // drain it before we yank the radio into TX mode.
+    if (this->radio_->is_rx_pending()) {
+        ESP_LOGD(TAG, "deferring TX: RX frame pending");
+        return;
     }
+
+    uint32_t now = esphome::millis();
+    PendingTx &tx = this->tx_queue_.front();
+
+    // Throttle: respect next_attempt_time so we don't hammer the channel with
+    // back-to-back retransmit attempts. On the first attempt (attempts==0) we
+    // always proceed; the throttle applies only to retries.
+    if (tx.attempts > 0 && now < tx.next_attempt_time)
+        return;
+
+    // Construct the frame lazily on the first attempt and cache it. This way
+    // g_index_ is captured once per command and retries send the exact same
+    // frame (same counter). construct_msg() increments g_index_ internally,
+    // so the counter advances when the frame is built — matching eleropy's
+    // "one increment per construct_msg call" semantic. A failed-then-retried
+    // command reuses the cached frame and does NOT re-increment.
+    if (tx.attempts == 0) {
+        tx.cached_msg = this->protocol_.construct_msg(
+            tx.source_addr, tx.blind_address, tx.source_channel, tx.command, this->g_index_);
+    }
+
+    bool ok = this->radio_->transmit(tx.cached_msg);
+    tx.attempts++;
+
+    if (ok) {
+        this->tx_queue_.pop_front();
+        return;
+    }
+
+    // Failure: schedule a retry (throttled) or give up after retransmit_ attempts.
+    if (tx.attempts >= this->retransmit_) {
+        ESP_LOGE(TAG, "TX failed for blind %02X:%02X:%02X ch %d after %d attempts, giving up",
+                 tx.blind_address[0], tx.blind_address[1], tx.blind_address[2],
+                 tx.channel, tx.attempts);
+        this->tx_queue_.pop_front();
+        return;
+    }
+
+    ESP_LOGW(TAG, "TX attempt %d/%d failed for blind %02X:%02X:%02X ch %d, will retry in %lums",
+             tx.attempts, this->retransmit_,
+             tx.blind_address[0], tx.blind_address[1], tx.blind_address[2],
+             tx.channel, (unsigned long) ELERO_TX_THROTTLE_MS);
+    tx.next_attempt_time = now + ELERO_TX_THROTTLE_MS;
 }
 
 EleroCover *EleroHub::find_cover(const uint8_t src[3]) {

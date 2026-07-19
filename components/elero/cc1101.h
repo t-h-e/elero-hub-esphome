@@ -18,13 +18,18 @@ public:
     void set_raw_trace(bool raw) { rawTrace_ = raw; }
     bool is_rx_pending() const { return pktRec_; }
 
-    void transmit(const std::vector<uint8_t>& msg);
+    // Send one frame. Returns true only on verified success: GDO0 clear-channel
+    // asserted, STX accepted, TX state reached, GDO0 fell (TX done), and TX FIFO
+    // fully drained (TXBYTES == 0). On any failure the radio is flushed and
+    // re-armed to RX before returning false. Caller is responsible for retry.
+    bool transmit(const std::vector<uint8_t>& msg);
 
     std::vector<uint8_t> checkBuffer();
 
-    // Burst-mode status-register read. 0x35 = MARCSTATE, 0x3B = RXBYTES. Used
-    // by wait_idle/wait_rx/wait_tx to poll the state machine; status registers
-    // (0x30-0x3D) must be read with the burst bit (0xC0) set or values are stale.
+    // Burst-mode status-register read. 0x35 = MARCSTATE, 0x3B = RXBYTES, 0x3A =
+    // TXBYTES. Used by wait_idle/wait_rx/wait_tx to poll the state machine;
+    // status registers (0x30-0x3D) must be read with the burst bit (0xC0) set
+    // or values are stale.
     uint8_t readStatus(uint8_t addr);
 
     // State-machine wait helpers. CC1101 command strobes are only valid in
@@ -44,6 +49,12 @@ private:
     static constexpr uint64_t TIMEOUT_NS = 50000000;
 
     static void gdo2Int(CC1101 *arg);
+
+    // Recover from a failed TX: SIDLE -> wait_idle -> SFRX -> SFTX -> SRX ->
+    // wait_rx. Leaves the radio in a clean RX state.
+    void flush_and_rx_();
+    // Wait for GDO0 to fall (end of TX). Returns false on timeout.
+    bool wait_tx_done_();
 
     void writeCmd(uint8_t cmd);
     void writeReg(uint8_t reg, uint8_t val);

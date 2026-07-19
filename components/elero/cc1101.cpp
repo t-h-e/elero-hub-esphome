@@ -116,7 +116,7 @@ bool CC1101::wait_tx() {
     return true;
 }
 
-void CC1101::transmit(const std::vector<uint8_t>& msg) {
+bool CC1101::transmit(const std::vector<uint8_t>& msg) {
     ESP_LOGV(TAG, "transmit");
     // SIDLE first, then wait for the state machine to actually reach IDLE before
     // issuing SFRX/SFTX/SRX. Without wait_idle() the strobes are issued while
@@ -125,39 +125,97 @@ void CC1101::transmit(const std::vector<uint8_t>& msg) {
     // the radio goes deaf until the next SIDLE. This was the root cause of
     // status broadcasts being missed after a successful reception.
     writeCmd(0x36);  // SIDLE
-    this->wait_idle();
+    if (!this->wait_idle()) {
+        this->flush_and_rx_();
+        return false;
+    }
     writeCmd(0x3A);  // SFRX
     writeCmd(0x3B);  // SFTX
     writeCmd(0x34);  // SRX
-    this->wait_rx();
+    if (!this->wait_rx()) {
+        this->flush_and_rx_();
+        return false;
+    }
 
     uint32_t start = esphome::millis();
     while (pinVal(gdo0_) == false && (esphome::millis() - start) < 50) {
         esphome::delay_microseconds_safe(5000);
     }
 
-   if (pinVal(gdo0_) == false) {
-        ESP_LOGI(TAG, "TIMEOUT");
-   } else {
-       std::vector<uint8_t> msgCopy(msg);
-       msgCopy.insert(msgCopy.begin(), 0x7F);
-       writeBuf(msgCopy);
-   }
+    if (pinVal(gdo0_) == false) {
+        ESP_LOGW(TAG, "TX clear-channel timeout");
+        this->flush_and_rx_();
+        return false;
+    }
+
+    std::vector<uint8_t> msgCopy(msg);
+    msgCopy.insert(msgCopy.begin(), 0x7F);
+    writeBuf(msgCopy);
 
     esphome::delay_microseconds_safe(40);
     writeCmd(0x35);  // STX
-    this->wait_tx();
+    if (!this->wait_tx()) {
+        this->flush_and_rx_();
+        return false;
+    }
+    if (!this->wait_tx_done_()) {
+        this->flush_and_rx_();
+        return false;
+    }
+
+    // Verify TX FIFO is fully drained — the only authoritative success check.
+    // A non-zero TXBYTES after wait_tx_done means the frame didn't fully go out.
+    uint8_t bytes_left = this->readStatus(0x3A) & 0x7F;  // 0x3A = TXBYTES status reg
+    if (bytes_left != 0) {
+        ESP_LOGW(TAG, "TX incomplete: %d bytes left in TX FIFO", bytes_left);
+        this->flush_and_rx_();
+        return false;
+    }
+
     // After TX, MCSM1.TXOFF_MODE=3 auto-returns to RX; no explicit SRX needed,
     // but we wait for it so the radio is definitely listening before we return.
-    this->wait_rx();
+    if (!this->wait_rx()) {
+        this->flush_and_rx_();
+        return false;
+    }
 
     if (this->rawTrace_) {
         ESP_LOGD(TAG, "sent:");
         for (int i = 0; i < msg.size(); i++) {
             ESP_LOGD(TAG, "byte %02X", msg[i]);
         }
-        ESP_LOGD(TAG, "byte %02X", readReg(0xF5));
     }
+    return true;
+}
+
+void CC1101::flush_and_rx_() {
+    // SIDLE -> wait_idle -> SFRX -> SFTX -> SRX -> wait_rx. Same sequence as
+    // the post-RX flush in checkBuffer(). Used to recover from a failed TX
+    // (timeout, incomplete, etc.) so the radio is in a known RX state before
+    // the next operation. Public callers (process_tx_queue, checkBuffer) use
+    // this implicitly via the wait_* helpers; this private helper consolidates
+    // the recovery path.
+    writeCmd(0x36);  // SIDLE
+    this->wait_idle();
+    writeCmd(0x3A);  // SFRX
+    writeCmd(0x3B);  // SFTX
+    writeCmd(0x34);  // SRX
+    this->wait_rx();
+}
+
+bool CC1101::wait_tx_done_() {
+    // Wait for GDO0 to fall (TX complete). GDO0 is configured (IOCFG0=0x06) to
+    // assert on sync-word TX and de-assert at end of packet, so a falling edge
+    // means the frame is fully transmitted. Mirrors esphome-elero's wait_tx_done.
+    uint8_t timeout = 200;
+    while (pinVal(gdo0_) && (--timeout != 0)) {
+        esphome::delay_microseconds_safe(200);
+    }
+    if (timeout == 0) {
+        ESP_LOGE(TAG, "Timed out waiting for TX done (GDO0 still high)");
+        return false;
+    }
+    return true;
 }
 
 std::vector<uint8_t> CC1101::checkBuffer() {
