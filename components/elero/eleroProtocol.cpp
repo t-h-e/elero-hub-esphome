@@ -26,6 +26,26 @@ const EleroProtocol::CommandDef EleroProtocol::COMMANDS[14] = {
 
 EleroProtocol::EleroProtocol() {}
 
+const char *EleroProtocol::command_name(CommandIndex cmd) {
+  switch (cmd) {
+    case CMD_IDX_CHECK:  return "Check";
+    case CMD_IDX_STOP:   return "Stop";
+    case CMD_IDX_UP:     return "Up";
+    case CMD_IDX_TILT:   return "Tilt";
+    case CMD_IDX_DOWN:   return "Down";
+    case CMD_IDX_INT:    return "Int";
+    case CMD_IDX_ASYNC:  return "Async";
+    case CMD_IDX_P1:     return "P1";
+    case CMD_IDX_P2:     return "P2";
+    case CMD_IDX_P3:     return "P3";
+    case CMD_IDX_PUP:    return "Pup";
+    case CMD_IDX_PDOWN:  return "Pdown";
+    case CMD_IDX_PDONE:  return "Pdone";
+    case CMD_IDX_PDEL:   return "Pdel";
+    default:             return "Unknown";
+  }
+}
+
 void EleroProtocol::decode_nibbles(std::vector<uint8_t> &msg) {
   for (size_t i = 0; i < msg.size(); i++) {
     uint8_t nh = (msg[i] >> 4) & 0x0F;

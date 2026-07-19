@@ -56,6 +56,9 @@ public:
   void encode_msg(std::vector<uint8_t>& msg);
   void decode_msg(std::vector<uint8_t>& msg);
 
+  // Human-readable name for a command index, for logging.
+  static const char *command_name(CommandIndex cmd);
+
   std::vector<uint8_t> generate_msg(const uint8_t remote_addr[3], uint8_t index, const uint8_t blind_address[3], uint8_t channel, CommandIndex command);
   std::vector<uint8_t> construct_msg(const uint8_t remote_addr[3], const uint8_t blind_address[3], uint8_t channel, CommandIndex command, uint8_t &g_index);
 

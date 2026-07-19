@@ -159,6 +159,18 @@ void EleroCover::set_rx_state(uint8_t state) {
                  this->blind_addr_[0], this->blind_addr_[1], this->blind_addr_[2],
                  this->position, pos, this->tilt, current_tilt,
                  this->current_operation, op, state);
+        // If we're transitioning into a moving state (e.g. the blind reports
+        // MovingUp after a Tilt command, but start_movement() was never called
+        // locally), reset the timing baselines so recompute_position() doesn't
+        // compute a huge position delta from a stale last_recompute_time_.
+        // Without this, a cover that was idle for minutes then receives a
+        // MovingUp broadcast would jump ~50% in one loop iteration because
+        // (now - last_recompute_time_) is huge.
+        if (op != COVER_OPERATION_IDLE && op != this->current_operation) {
+            uint32_t now = esphome::millis();
+            this->movement_start_ = now;
+            this->last_recompute_time_ = now;
+        }
         this->position = pos;
         this->tilt = current_tilt;
         this->current_operation = op;

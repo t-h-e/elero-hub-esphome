@@ -117,7 +117,7 @@ bool CC1101::wait_tx() {
 }
 
 bool CC1101::transmit(const std::vector<uint8_t>& msg) {
-    ESP_LOGV(TAG, "transmit");
+    ESP_LOGV(TAG, "transmit %d bytes", (int) msg.size());
     // SIDLE first, then wait for the state machine to actually reach IDLE before
     // issuing SFRX/SFTX/SRX. Without wait_idle() the strobes are issued while
     // the radio is still mid-transition, which leaves the RX frontend in a state
@@ -199,6 +199,7 @@ bool CC1101::transmit(const std::vector<uint8_t>& msg) {
             ESP_LOGD(TAG, "byte %02X", msg[i]);
         }
     }
+    ESP_LOGV(TAG, "TX ok: %d bytes sent", (int) msg.size());
     return true;
 }
 

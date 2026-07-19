@@ -260,6 +260,12 @@ void EleroHub::process_tx_queue() {
     tx.attempts++;
 
     if (ok) {
+        ESP_LOGD(TAG, "TX ok: %s -> blind %02X:%02X:%02X ch %d (cnt=%d, attempt %d/%d)",
+                 EleroProtocol::command_name(tx.command),
+                 tx.blind_address[0], tx.blind_address[1], tx.blind_address[2],
+                 tx.channel,
+                 tx.cached_msg.size() > 1 ? tx.cached_msg[1] : 0,
+                 tx.attempts, this->retransmit_);
         this->tx_queue_.pop_front();
         return;
     }
