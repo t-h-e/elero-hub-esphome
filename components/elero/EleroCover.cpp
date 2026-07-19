@@ -111,51 +111,44 @@ void EleroCover::set_rx_state(uint8_t state) {
              state, this->blind_addr_[0], this->blind_addr_[1], this->blind_addr_[2]);
 
     float pos = this->position;
-    float current_tilt = this->tilt;
+    // set tilt always to 0.0f as we never know tilt and elero can only open tilt further
+    float current_tilt = 0.0f;
     CoverOperation op = this->current_operation;
 
     switch (state) {
         case ELERO_STATE_TOP:
-        case ELERO_STATE_TOP_TILT:
             pos = COVER_OPEN;
             op = COVER_OPERATION_IDLE;
-            current_tilt = 0.0f;
+            break;
+        case ELERO_STATE_TOP_TILT:
+            op = COVER_OPERATION_IDLE;
             break;
         case ELERO_STATE_BOTTOM:
         case ELERO_STATE_BOTTOM_INTERMEDIATE:
             pos = COVER_CLOSED;
             op = COVER_OPERATION_IDLE;
-            current_tilt = 0.0f;
             break;
         case ELERO_STATE_INTERMEDIATE:
-            pos = COVER_OPEN;
             op = COVER_OPERATION_IDLE;
-            current_tilt = 0.0f;
             break;
         case ELERO_STATE_TILT:
             op = COVER_OPERATION_IDLE;
-            current_tilt = 1.0f;
             break;
         case ELERO_STATE_BLOCKING:
         case ELERO_STATE_OVERHEATED:
         case ELERO_STATE_TIMEOUT:
-            pos = COVER_CLOSED;
             op = COVER_OPERATION_IDLE;
-            current_tilt = 0.0f;
             break;
         case ELERO_STATE_START_MOVING_UP:
         case ELERO_STATE_MOVING_UP:
             op = COVER_OPERATION_OPENING;
-            current_tilt = 0.0f;
             break;
         case ELERO_STATE_START_MOVING_DOWN:
         case ELERO_STATE_MOVING_DOWN:
             op = COVER_OPERATION_CLOSING;
-            current_tilt = 0.0f;
             break;
         case ELERO_STATE_STOPPED:
             op = COVER_OPERATION_IDLE;
-            current_tilt = 0.0f;
             break;
         default:
             return;
@@ -192,6 +185,7 @@ void EleroCover::control(const CoverCall &call) {
             this->commands_to_send_.push(EleroProtocol::CMD_IDX_TILT);
             this->tilt = 1.0f;
         } else {
+            // TODO: should we send a down command as the real remote?
             this->tilt = 0.0f;
         }
     }
