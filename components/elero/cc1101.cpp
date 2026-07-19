@@ -158,13 +158,27 @@ bool CC1101::transmit(const std::vector<uint8_t>& msg) {
         this->flush_and_rx_();
         return false;
     }
-    if (!this->wait_tx_done_()) {
+    // Wait for TX to complete by polling MARCSTATE until it leaves TX (0x13).
+    // GDO0 (IOCFG0=0x06) asserts HIGH on sync-word TX and falls at end of packet,
+    // but it starts LOW before TX begins — so polling GDO0 for "LOW" returns
+    // immediately (before the packet is sent). MARCSTATE is the authoritative
+    // signal: with MCSM1.TXOFF_MODE=3, the radio auto-returns to RX (0x0D) after
+    // the frame is fully transmitted. We poll for that transition.
+    uint8_t timeout = 200;
+    uint8_t state = this->readStatus(0x35);
+    while (state == 0x13 && (--timeout != 0)) {
+        esphome::delay_microseconds_safe(200);
+        state = this->readStatus(0x35);
+    }
+    if (timeout == 0) {
+        ESP_LOGE(TAG, "Timed out waiting for TX to complete: MARCSTATE=0x%02X", state);
         this->flush_and_rx_();
         return false;
     }
 
     // Verify TX FIFO is fully drained — the only authoritative success check.
-    // A non-zero TXBYTES after wait_tx_done means the frame didn't fully go out.
+    // A non-zero TXBYTES after the radio left TX state means the frame didn't
+    // fully go out.
     uint8_t bytes_left = this->readStatus(0x3A) & 0x7F;  // 0x3A = TXBYTES status reg
     if (bytes_left != 0) {
         ESP_LOGW(TAG, "TX incomplete: %d bytes left in TX FIFO", bytes_left);
@@ -192,30 +206,13 @@ void CC1101::flush_and_rx_() {
     // SIDLE -> wait_idle -> SFRX -> SFTX -> SRX -> wait_rx. Same sequence as
     // the post-RX flush in checkBuffer(). Used to recover from a failed TX
     // (timeout, incomplete, etc.) so the radio is in a known RX state before
-    // the next operation. Public callers (process_tx_queue, checkBuffer) use
-    // this implicitly via the wait_* helpers; this private helper consolidates
-    // the recovery path.
+    // the next operation.
     writeCmd(0x36);  // SIDLE
     this->wait_idle();
     writeCmd(0x3A);  // SFRX
     writeCmd(0x3B);  // SFTX
     writeCmd(0x34);  // SRX
     this->wait_rx();
-}
-
-bool CC1101::wait_tx_done_() {
-    // Wait for GDO0 to fall (TX complete). GDO0 is configured (IOCFG0=0x06) to
-    // assert on sync-word TX and de-assert at end of packet, so a falling edge
-    // means the frame is fully transmitted. Mirrors esphome-elero's wait_tx_done.
-    uint8_t timeout = 200;
-    while (pinVal(gdo0_) && (--timeout != 0)) {
-        esphome::delay_microseconds_safe(200);
-    }
-    if (timeout == 0) {
-        ESP_LOGE(TAG, "Timed out waiting for TX done (GDO0 still high)");
-        return false;
-    }
-    return true;
 }
 
 std::vector<uint8_t> CC1101::checkBuffer() {

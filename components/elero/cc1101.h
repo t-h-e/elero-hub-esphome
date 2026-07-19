@@ -53,8 +53,6 @@ private:
     // Recover from a failed TX: SIDLE -> wait_idle -> SFRX -> SFTX -> SRX ->
     // wait_rx. Leaves the radio in a clean RX state.
     void flush_and_rx_();
-    // Wait for GDO0 to fall (end of TX). Returns false on timeout.
-    bool wait_tx_done_();
 
     void writeCmd(uint8_t cmd);
     void writeReg(uint8_t reg, uint8_t val);
