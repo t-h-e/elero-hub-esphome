@@ -12,6 +12,12 @@ void EleroHub::setup() {
     this->radio_ = new CC1101(this, this->gdo0_pin_, this->gdo2_pin_);
     this->radio_->set_raw_trace(this->raw_trace_);
     this->last_check_time_ = esphome::millis();
+    // Pre-seed the hub's own remote address counter, matching eleropy's __init__
+    // which creates a gIndex entry for every configured remote. Per-cover
+    // override_remote_address entries are auto-created on first use (see
+    // get_g_index_).
+    this->g_indices_[std::array<uint8_t, 3>{
+        {this->remote_addr_[0], this->remote_addr_[1], this->remote_addr_[2]}}] = 1;
 }
 
 void EleroHub::loop() {
@@ -238,14 +244,16 @@ void EleroHub::process_tx_queue() {
         return;
 
     // Construct the frame lazily on the first attempt and cache it. This way
-    // g_index_ is captured once per command and retries send the exact same
-    // frame (same counter). construct_msg() increments g_index_ internally,
-    // so the counter advances when the frame is built — matching eleropy's
+    // the per-remote counter is captured once per command and retries send the
+    // exact same frame (same counter). construct_msg() increments the counter
+    // in place via the reference returned by get_g_index_, so the counter for
+    // the source remote advances when the frame is built — matching eleropy's
     // "one increment per construct_msg call" semantic. A failed-then-retried
     // command reuses the cached frame and does NOT re-increment.
     if (tx.attempts == 0) {
+        uint8_t &g_index = this->get_g_index_(tx.source_addr);
         tx.cached_msg = this->protocol_.construct_msg(
-            tx.source_addr, tx.blind_address, tx.source_channel, tx.command, this->g_index_);
+            tx.source_addr, tx.blind_address, tx.source_channel, tx.command, g_index);
     }
 
     bool ok = this->radio_->transmit(tx.cached_msg);
@@ -279,6 +287,19 @@ EleroCover *EleroHub::find_cover(const uint8_t src[3]) {
         return it->second;
     }
     return nullptr;
+}
+
+uint8_t &EleroHub::get_g_index_(const uint8_t source_addr[3]) {
+    // std::map::operator[] auto-creates the entry with value 0 if missing; we
+    // want first-use to start at 1 (matching eleropy's __init__), so we touch
+    // up the value after the lookup. The returned reference is stable for the
+    // lifetime of the map node, so construct_msg can increment it in place.
+    std::array<uint8_t, 3> key{{source_addr[0], source_addr[1], source_addr[2]}};
+    uint8_t &idx = this->g_indices_[key];
+    if (idx == 0) {
+        idx = 1;
+    }
+    return idx;
 }
 
 } // namespace elero

@@ -7,6 +7,7 @@
 #include "eleroProtocol.h"
 #include "EleroCover.h"
 
+#include <array>
 #include <deque>
 #include <map>
 #include <vector>
@@ -100,7 +101,13 @@ private:
     uint8_t remote_addr_[3] = {0, 0, 0};
     uint8_t retransmit_{3};
     uint32_t check_freq_{300};
-    uint8_t g_index_{1};
+    // Per-remote frame counter, keyed by the 3-byte remote (source) address.
+    // Matches eleropy's gIndex dict: each emulated remote has its own counter
+    // so two covers simulating different remotes don't share a counter, and
+    // two covers simulating the same remote do share it (so they don't emit
+    // duplicate counter values that a strict blind might reject). Entries are
+    // auto-created with value 1 on first use (see get_g_index_).
+    std::map<std::array<uint8_t, 3>, uint8_t> g_indices_;
     uint32_t last_check_time_{0};
     uint32_t last_check_second_{0};
     uint8_t check_channel_{0};
@@ -114,6 +121,10 @@ private:
     EleroCover *find_cover(const uint8_t src[3]);
     void process_tx_queue();
     void training_step_();
+    // Look up (or auto-create with value 1) the per-remote frame counter for the
+    // given source address. Returns a reference to the map's value so callers
+    // (construct_msg) can increment it in place.
+    uint8_t &get_g_index_(const uint8_t source_addr[3]);
 };
 
 } // namespace elero
