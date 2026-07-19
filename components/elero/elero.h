@@ -33,6 +33,30 @@ static const uint8_t ELERO_STATE_BOTTOM_INTERMEDIATE = 0x0e;
 static const uint8_t ELERO_STATE_OFF = 0x0f;
 static const uint8_t ELERO_STATE_ON = 0x10;
 
+// Human-readable name for a blind state code, for logging.
+inline const char *elero_state_name(uint8_t state) {
+    switch (state) {
+        case ELERO_STATE_UNKNOWN:             return "Unknown";
+        case ELERO_STATE_TOP:                 return "Top";
+        case ELERO_STATE_BOTTOM:              return "Bottom";
+        case ELERO_STATE_INTERMEDIATE:        return "Intermediate";
+        case ELERO_STATE_TILT:                return "Tilt";
+        case ELERO_STATE_BLOCKING:            return "Blocking";
+        case ELERO_STATE_OVERHEATED:          return "Overheated";
+        case ELERO_STATE_TIMEOUT:             return "Timeout";
+        case ELERO_STATE_START_MOVING_UP:     return "StartMovingUp";
+        case ELERO_STATE_START_MOVING_DOWN:   return "StartMovingDown";
+        case ELERO_STATE_MOVING_UP:           return "MovingUp";
+        case ELERO_STATE_MOVING_DOWN:         return "MovingDown";
+        case ELERO_STATE_STOPPED:             return "Stopped";
+        case ELERO_STATE_TOP_TILT:            return "TopTilt";
+        case ELERO_STATE_BOTTOM_INTERMEDIATE: return "BottomIntermediate";
+        case ELERO_STATE_OFF:                 return "Off";
+        case ELERO_STATE_ON:                  return "On";
+        default:                              return "Invalid";
+    }
+}
+
 static const uint32_t ELERO_POLL_INTERVAL_MOVING = 2000;
 static const uint32_t ELERO_TIMEOUT_MOVEMENT = 120000;
 // Minimum time between TX attempts on the same command, matching esphome-elero's

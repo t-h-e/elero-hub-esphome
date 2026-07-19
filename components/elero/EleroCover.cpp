@@ -107,8 +107,9 @@ CoverTraits EleroCover::get_traits() {
 }
 
 void EleroCover::set_rx_state(uint8_t state) {
-    ESP_LOGV(TAG, "Got state: 0x%02x for blind %02X:%02X:%02X",
-             state, this->blind_addr_[0], this->blind_addr_[1], this->blind_addr_[2]);
+    ESP_LOGV(TAG, "Got state: %s (0x%02x) for blind %02X:%02X:%02X",
+             elero_state_name(state), state,
+             this->blind_addr_[0], this->blind_addr_[1], this->blind_addr_[2]);
 
     float pos = this->position;
     // set tilt always to 0.0f as we never know tilt and elero can only open tilt further
@@ -155,10 +156,10 @@ void EleroCover::set_rx_state(uint8_t state) {
     }
 
     if ((pos != this->position) || (op != this->current_operation) || (current_tilt != this->tilt)) {
-        ESP_LOGD(TAG, "State changed for %02X:%02X:%02X: position %.2f->%.2f, tilt %.2f->%.2f, operation %d->%d (state 0x%02x)",
+        ESP_LOGD(TAG, "State changed for %02X:%02X:%02X: position %.2f->%.2f, tilt %.2f->%.2f, operation %d->%d (state %s/0x%02x)",
                  this->blind_addr_[0], this->blind_addr_[1], this->blind_addr_[2],
                  this->position, pos, this->tilt, current_tilt,
-                 this->current_operation, op, state);
+                 this->current_operation, op, elero_state_name(state), state);
         // If we're transitioning into a moving state (e.g. the blind reports
         // MovingUp after a Tilt command, but start_movement() was never called
         // locally), reset the timing baselines so recompute_position() doesn't
