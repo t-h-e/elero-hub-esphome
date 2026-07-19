@@ -18,14 +18,35 @@ void EleroHub::loop() {
     if (this->radio_ == nullptr)
         return;
 
-    // 1. Drain any received frame first so the radio is in a known idle/RX state
-    //    before we attempt to transmit.
-    std::vector<uint8_t> data = this->radio_->checkBuffer();
-    if (!data.empty()) {
+    // 1. Drain any received frames first so the radio is in a known idle/RX state
+    //    before we attempt to transmit. checkBuffer() returns the entire RX FIFO
+    //    contents (which may hold multiple frames, since the FIFO is only drained
+    //    once per loop iteration and TX / other components delay the loop), so we
+    //    parse consecutive frames until the buffer is exhausted.
+    std::vector<uint8_t> rx_data = this->radio_->checkBuffer();
+    size_t offset = 0;
+    while (offset + 1 < rx_data.size()) {
+        uint8_t len_field = rx_data[offset + 1];
+        // Valid Elero frames have length field 0x1B (27) or 0x1D (29). Bail on
+        // anything implausible so a corrupted FIFO can't loop forever.
+        if (len_field < 0x1B || len_field > 0x1D) {
+            ESP_LOGW(TAG, "discarding RX buffer at offset %u: implausible length field 0x%02X",
+                     (unsigned) offset, len_field);
+            break;
+        }
+        // frame_total = on-air frame (len_field + 1) + 2 CC1101 status bytes (rssi, lqi)
+        size_t frame_total = (size_t) len_field + 3;
+        // interpret_msg treats msg[0] as the (ignored) SPI status byte, so it needs
+        // frame_total + 1 bytes. msg[msg_len-2]/msg[msg_len-1] are rssi/lqi of THIS
+        // frame — passing a larger length would read the wrong trailer, so we must
+        // bound msg_len to exactly this frame's slice.
+        size_t needed = frame_total + 1;
+        if (offset + needed > rx_data.size())
+            break;
+
         EleroProtocol::InterpretedMsg result;
-        if (this->protocol_.interpret_msg(data.data(), data.size(), result)) {
-            if (result.valid) {
-                ESP_LOGD(TAG, "rcv'd: len=%02d, cnt=%02d, typ=0x%02x, chl=%02d, "
+        if (this->protocol_.interpret_msg(rx_data.data() + offset, needed, result) && result.valid) {
+            ESP_LOGD(TAG, "rcv'd: len=%02d, cnt=%02d, typ=0x%02x, chl=%02d, "
                           "src=[%02X %02X %02X], bwd=[%02X %02X %02X], fwd=[%02X %02X %02X], "
                           "#dst=%02d, rssi=%.1f, lqi=%02d, crc=%02d",
                           result.length, result.cnt, result.typ, result.chl,
@@ -34,23 +55,23 @@ void EleroHub::loop() {
                           result.fwd[0], result.fwd[1], result.fwd[2],
                           result.dest_count, result.rssi, result.lqi, result.crc);
 
-                if (result.typ == 0xD4) {
-                    if (result.dests.size() > 0 &&
-                        result.dests[0][0] == 0 && result.dests[0][1] == 0 && result.dests[0][2] == 0) {
-                        ESP_LOGI(TAG, "Programming complete, sending Pdone");
-                        this->send_command(result.src, result.chl, EleroProtocol::CMD_IDX_PDONE);
-                    }
+            if (result.typ == 0xD4) {
+                if (result.dests.size() > 0 &&
+                    result.dests[0][0] == 0 && result.dests[0][1] == 0 && result.dests[0][2] == 0) {
+                    ESP_LOGI(TAG, "Programming complete, sending Pdone");
+                    this->send_command(result.src, result.chl, EleroProtocol::CMD_IDX_PDONE);
                 }
+            }
 
-                // Only 0xCA is a status broadcast; eleropy ignores 0xC9 and others.
-                if (result.typ == 0xCA) {
-                    EleroCover *cover = this->find_cover(result.src);
-                    if (cover != nullptr) {
-                        cover->set_rx_state(result.payload[6]);
-                    }
+            // Only 0xCA is a status broadcast; eleropy ignores 0xC9 and others.
+            if (result.typ == 0xCA) {
+                EleroCover *cover = this->find_cover(result.src);
+                if (cover != nullptr) {
+                    cover->set_rx_state(result.payload[6]);
                 }
             }
         }
+        offset += frame_total;
     }
 
     // 2. Transmit any queued commands. checkBuffer() above already flushed

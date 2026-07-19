@@ -22,6 +22,22 @@ public:
 
     std::vector<uint8_t> checkBuffer();
 
+    // Burst-mode status-register read. 0x35 = MARCSTATE, 0x3B = RXBYTES. Used
+    // by wait_idle/wait_rx/wait_tx to poll the state machine; status registers
+    // (0x30-0x3D) must be read with the burst bit (0xC0) set or values are stale.
+    uint8_t readStatus(uint8_t addr);
+
+    // State-machine wait helpers. CC1101 command strobes are only valid in
+    // specific MARC states; issuing SFRX/SFTX/SRX before the radio has actually
+    // reached IDLE after SIDLE leaves the receiver frontend in an inconsistent
+    // state where the sync-word detector stops firing (MARCSTATE still reports
+    // RX, but no packets are ever received). These polls block until the state
+    // machine settles, with a bounded timeout. Mirrors esphome-elero's
+    // wait_idle()/wait_rx()/wait_tx().
+    bool wait_idle();
+    bool wait_rx();
+    bool wait_tx();
+
 private:
 
     // Timeout constants (nanoseconds)
@@ -36,7 +52,9 @@ private:
     std::vector<uint8_t> readBuf(uint8_t addr, int length);
     bool pinVal(esphome::InternalGPIOPin *pin);
 
-    bool pktRec_ = false;
+    // ISR-shared flag: must be volatile so the compiler re-reads it in
+    // checkBuffer()/is_rx_pending() after the ISR sets it.
+    volatile bool pktRec_ = false;
 
     bool rawTrace_ = false;
 

@@ -80,12 +80,56 @@ void IRAM_ATTR CC1101::gdo2Int(CC1101 *arg) {
     arg->pktRec_ = true;
 }
 
+bool CC1101::wait_idle() {
+    uint8_t timeout = 200;
+    while ((this->readStatus(0x35) != 0x01) && (--timeout != 0)) {
+        esphome::delay_microseconds_safe(200);
+    }
+    if (timeout == 0) {
+        ESP_LOGE(TAG, "Timed out waiting for IDLE: MARCSTATE=0x%02X", this->readStatus(0x35));
+        return false;
+    }
+    return true;
+}
+
+bool CC1101::wait_rx() {
+    uint8_t timeout = 200;
+    while ((this->readStatus(0x35) != 0x0D) && (--timeout != 0)) {
+        esphome::delay_microseconds_safe(200);
+    }
+    if (timeout == 0) {
+        ESP_LOGE(TAG, "Timed out waiting for RX: MARCSTATE=0x%02X", this->readStatus(0x35));
+        return false;
+    }
+    return true;
+}
+
+bool CC1101::wait_tx() {
+    uint8_t timeout = 200;
+    while ((this->readStatus(0x35) != 0x13) && (--timeout != 0)) {
+        esphome::delay_microseconds_safe(200);
+    }
+    if (timeout == 0) {
+        ESP_LOGE(TAG, "Timed out waiting for TX: MARCSTATE=0x%02X", this->readStatus(0x35));
+        return false;
+    }
+    return true;
+}
+
 void CC1101::transmit(const std::vector<uint8_t>& msg) {
     ESP_LOGV(TAG, "transmit");
-    writeCmd(0x36);
-    writeCmd(0x3A);
-    writeCmd(0x3B);
-    writeCmd(0x34);
+    // SIDLE first, then wait for the state machine to actually reach IDLE before
+    // issuing SFRX/SFTX/SRX. Without wait_idle() the strobes are issued while
+    // the radio is still mid-transition, which leaves the RX frontend in a state
+    // where MARCSTATE reports RX (0x0D) but the sync-word detector never fires —
+    // the radio goes deaf until the next SIDLE. This was the root cause of
+    // status broadcasts being missed after a successful reception.
+    writeCmd(0x36);  // SIDLE
+    this->wait_idle();
+    writeCmd(0x3A);  // SFRX
+    writeCmd(0x3B);  // SFTX
+    writeCmd(0x34);  // SRX
+    this->wait_rx();
 
     uint32_t start = esphome::millis();
     while (pinVal(gdo0_) == false && (esphome::millis() - start) < 50) {
@@ -101,12 +145,11 @@ void CC1101::transmit(const std::vector<uint8_t>& msg) {
    }
 
     esphome::delay_microseconds_safe(40);
-    writeCmd(0x35);
-
-    start = esphome::millis();
-    while (readReg(0xF5) != 0x13 && (esphome::millis() - start) < 50) {
-        esphome::delay_microseconds_safe(5000);
-    }
+    writeCmd(0x35);  // STX
+    this->wait_tx();
+    // After TX, MCSM1.TXOFF_MODE=3 auto-returns to RX; no explicit SRX needed,
+    // but we wait for it so the radio is definitely listening before we return.
+    this->wait_rx();
 
     if (this->rawTrace_) {
         ESP_LOGD(TAG, "sent:");
@@ -145,10 +188,17 @@ std::vector<uint8_t> CC1101::checkBuffer() {
             }
         }
 
-        writeCmd(0x36);
-        writeCmd(0x3A);
-        writeCmd(0x3B);
-        writeCmd(0x34);
+        // Flush FIFOs and re-arm RX. SIDLE must be followed by wait_idle() or
+        // the subsequent SFRX/SFTX/SRX strobes are issued while the state machine
+        // is still transitioning, which leaves the receiver deaf (MARCSTATE
+        // reports RX but the sync-word detector never fires). This was the root
+        // cause of status broadcasts going missing after a successful reception.
+        writeCmd(0x36);  // SIDLE
+        this->wait_idle();
+        writeCmd(0x3A);  // SFRX — flush RX FIFO
+        writeCmd(0x3B);  // SFTX — flush TX FIFO
+        writeCmd(0x34);  // SRX
+        this->wait_rx();
     }
 
     return data;
@@ -182,6 +232,19 @@ uint8_t CC1101::readReg(uint8_t reg) {
     // Both transfers send reg, matching the ESP Python spi.read(2, reg) behavior.
     spi_->transfer_byte(reg);
     uint8_t val = spi_->transfer_byte(reg);
+    spi_->disable();
+    return val;
+}
+
+uint8_t CC1101::readStatus(uint8_t addr) {
+    // Status-register burst read: send addr | 0xC0, then read one byte.
+    // This returns the register value AND the chip status byte is available on
+    // the first transfer (discarded here). The key difference vs. readReg is
+    // that status registers (0x30-0x3D) must be read with the burst bit set,
+    // otherwise the value is not updated.
+    spi_->enable();
+    spi_->transfer_byte(addr | 0xC0);
+    uint8_t val = spi_->transfer_byte(addr | 0xC0);
     spi_->disable();
     return val;
 }
