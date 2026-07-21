@@ -20,10 +20,9 @@ ESPHome external component for Elero tubular motor blinds via CC1101 868MHz RF t
 The `esphome` CLI is installed locally and can validate configs and compile/flash:
 
 ```sh
-esphome config elero-home.yaml    # validate config (no compile)
-esphome compile elero-home.yaml   # compile only (no flash)
-esphome run elero-home.yaml       # compile and flash
-esphome run elero-home2.yaml
+esphome config elero-test.yaml    # validate config (no compile)
+esphome compile elero-test.yaml   # compile only (no flash)
+esphome run elero-test.yaml       # compile and flash
 ```
 
 There are no tests, no linter, no typecheck commands in this repo.

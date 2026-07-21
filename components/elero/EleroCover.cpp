@@ -19,7 +19,7 @@ void EleroCover::setup() {
     if (restore.has_value()) {
         restore->apply(this);
     } else {
-        if ((this->open_duration_ > 0) && (this->close_duration_ > 0))
+        if (this->supports_position())
             this->position = 0.5f;
     }
 }
@@ -27,12 +27,8 @@ void EleroCover::setup() {
 void EleroCover::loop() {
     uint32_t now = esphome::millis();
 
-    if (this->poll_intvl_ > 0) {
+    if (this->poll_intvl_ > 0 && this->current_operation == COVER_OPERATION_IDLE) {
         uint32_t intvl = this->poll_intvl_;
-        if (this->current_operation != COVER_OPERATION_IDLE) {
-            if ((now - ELERO_TIMEOUT_MOVEMENT) < this->movement_start_)
-                intvl = ELERO_POLL_INTERVAL_MOVING;
-        }
 
         if ((now > this->poll_offset_) && (now - this->poll_offset_ - this->last_poll_) > intvl) {
             this->commands_to_send_.push(EleroProtocol::CMD_IDX_CHECK);
@@ -42,26 +38,37 @@ void EleroCover::loop() {
 
     this->handle_commands();
 
-    if ((this->current_operation != COVER_OPERATION_IDLE) &&
-        (this->open_duration_ > 0) && (this->close_duration_ > 0)) {
+    if ((this->current_operation != COVER_OPERATION_IDLE) && this->supports_position()) {
         this->recompute_position();
-        if (this->is_at_target()) {
-            this->commands_to_send_.push(EleroProtocol::CMD_IDX_STOP);
+        if (this->target_active_ && this->is_at_target()) {
+            if (this->target_position_ == COVER_OPEN || this->target_position_ == COVER_CLOSED) {
+                // Full open/close: the motor stops itself at the limit switch
+                // and no status broadcast is expected. Just snap to IDLE.
+                this->position = (this->current_operation == COVER_OPERATION_OPENING)
+                                     ? COVER_OPEN : COVER_CLOSED;
+            } else {
+                // Intermediate target: send STOP to halt the motor here.
+                this->commands_to_send_.push(EleroProtocol::CMD_IDX_STOP);
+            }
             this->current_operation = COVER_OPERATION_IDLE;
-            this->target_position_ = COVER_OPEN;
+            this->target_active_ = false;
+            this->publish_state();
         }
 
         if (now - this->last_publish_ > 1000) {
             this->publish_state(false);
             this->last_publish_ = now;
         }
+    } else {
+        // Keep the recompute baseline fresh while idle so that a transition
+        // into a moving state (e.g. via an RX broadcast rather than via
+        // start_movement()) doesn't compute a huge position delta from a
+        // stale last_recompute_time_ on the next loop iteration.
+        this->last_recompute_time_ = now;
     }
 }
 
 bool EleroCover::is_at_target() {
-    if ((this->target_position_ == COVER_OPEN) || (this->target_position_ == COVER_CLOSED))
-        return false;
-
     switch (this->current_operation) {
         case COVER_OPERATION_OPENING:
             return this->position >= this->target_position_;
@@ -96,12 +103,14 @@ void EleroCover::handle_commands() {
 CoverTraits EleroCover::get_traits() {
     auto traits = CoverTraits();
     traits.set_supports_stop(true);
-    if ((this->open_duration_ > 0) && (this->close_duration_ > 0))
+    if (supports_position()) {
         traits.set_supports_position(true);
-    else
+        traits.set_is_assumed_state(false);
+    } else {
         traits.set_supports_position(false);
+        traits.set_is_assumed_state(true);
+    }
     traits.set_supports_toggle(true);
-    traits.set_is_assumed_state(false);
     traits.set_supports_tilt(this->supports_tilt_);
     return traits;
 }
@@ -122,6 +131,9 @@ void EleroCover::set_rx_state(uint8_t state) {
             op = COVER_OPERATION_IDLE;
             break;
         case ELERO_STATE_TOP_TILT:
+            if (!this->supports_position()) {
+                pos = COVER_OPEN;
+            }
             op = COVER_OPERATION_IDLE;
             break;
         case ELERO_STATE_BOTTOM:
@@ -143,10 +155,16 @@ void EleroCover::set_rx_state(uint8_t state) {
         case ELERO_STATE_START_MOVING_UP:
         case ELERO_STATE_MOVING_UP:
             op = COVER_OPERATION_OPENING;
+            if (!this->supports_position()) {
+                pos = COVER_OPEN;
+            }
             break;
         case ELERO_STATE_START_MOVING_DOWN:
         case ELERO_STATE_MOVING_DOWN:
             op = COVER_OPERATION_CLOSING;
+            if (!this->supports_position()) {
+                pos = COVER_CLOSED;
+            }
             break;
         case ELERO_STATE_STOPPED:
             op = COVER_OPERATION_IDLE;
@@ -160,17 +178,12 @@ void EleroCover::set_rx_state(uint8_t state) {
                  this->blind_addr_[0], this->blind_addr_[1], this->blind_addr_[2],
                  this->position, pos, this->tilt, current_tilt,
                  this->current_operation, op, elero_state_name(state), state);
-        // If we're transitioning into a moving state (e.g. the blind reports
-        // MovingUp after a Tilt command, but start_movement() was never called
-        // locally), reset the timing baselines so recompute_position() doesn't
-        // compute a huge position delta from a stale last_recompute_time_.
-        // Without this, a cover that was idle for minutes then receives a
-        // MovingUp broadcast would jump ~50% in one loop iteration because
-        // (now - last_recompute_time_) is huge.
-        if (op != COVER_OPERATION_IDLE && op != this->current_operation) {
-            uint32_t now = esphome::millis();
-            this->movement_start_ = now;
-            this->last_recompute_time_ = now;
+        // An RX broadcast changed the operation (e.g. Tilt triggers MovingUp,
+        // or the motor reports a move we didn't initiate via control()). The
+        // auto-stop-on-target logic in loop() only applies to moves we
+        // initiated, so drop any stale target here.
+        if (op != this->current_operation) {
+            this->target_active_ = false;
         }
         this->position = pos;
         this->tilt = current_tilt;
@@ -186,6 +199,7 @@ void EleroCover::control(const CoverCall &call) {
     if (call.get_position().has_value()) {
         auto pos = *call.get_position();
         this->target_position_ = pos;
+        this->target_active_ = true;
         if ((pos > this->position) || (pos == COVER_OPEN)) {
             this->start_movement(COVER_OPERATION_OPENING);
         } else {
@@ -301,6 +315,10 @@ void EleroCover::train_down() {
 void EleroCover::delete_remote() {
     ESP_LOGI(TAG, "Sending Pdel (delete remote binding)");
     this->hub_->send_command(this->blind_addr_, this->channel_, EleroProtocol::CMD_IDX_PDEL);
+}
+
+bool EleroCover::supports_position() {
+    return (this->open_duration_ > 0) && (this->close_duration_ > 0);
 }
 
 } // namespace elero

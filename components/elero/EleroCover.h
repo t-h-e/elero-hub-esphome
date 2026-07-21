@@ -86,8 +86,12 @@ protected:
     uint32_t last_recompute_time_{0};
     float target_position_{0};
     bool supports_tilt_{false};
+    bool target_active_{false};
     esphome::cover::CoverOperation last_operation_{esphome::cover::COVER_OPERATION_OPENING};
     std::queue<EleroProtocol::CommandIndex> commands_to_send_;
+
+private:
+    bool supports_position();
 };
 
 } // namespace elero
