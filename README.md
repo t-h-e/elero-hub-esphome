@@ -42,10 +42,7 @@ Or from a GitHub repository:
 
 ```yaml
 external_components:
-  - source:
-      type: git
-      url: https://github.com/t-h-e/elero-hub-esphome
-    components: [elero]
+  - source: github://t-h-e/elero-hub-esphome
 ```
 
 ## Configuration
