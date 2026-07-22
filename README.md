@@ -1,12 +1,12 @@
-# Elero ESPHome Custom Component
+# Elero Hub ESPHome Custom Component
 
-Control Elero tubular motor blinds via a CC1101 868MHz RF transceiver from an ESP32-C6 running ESPHome. This component replaces the MicroPython + MQTT approach, exposing each blind as a native ESPHome `cover` entity that integrates directly with Home Assistant — no MQTT broker needed.
+Control Elero blinds via a CC1101 868MHz RF transceiver from an ESP32-C6 running ESPHome.
 
 ## Hardware Requirements
 
 - **ESP32-C6** (or any ESP32 variant with SPI support)
 - **CC1101** sub-GHz RF transceiver module (868MHz band)
-- **Elero-compatible blinds** with known addresses
+- **Elero-compatible blinds**
 
 ## Wiring
 
@@ -17,9 +17,9 @@ Connect the CC1101 module to your ESP32-C6:
 | SCK        | GPIO6         | SPI Clock |
 | MOSI       | GPIO7         | SPI Master Out |
 | MISO       | GPIO2         | SPI Master In |
-| CSN        | GPIO16        | Chip Select |
-| GDO0       | GPIO11        | Clear Channel / TX Ready |
-| GDO2       | GPIO10        | RX Packet Interrupt |
+| CSN        | GPIO18        | Chip Select |
+| GDO0       | GPIO15        | Clear Channel / TX Ready |
+| GDO2       | GPIO14        | RX Packet Interrupt |
 | VCC        | 3.3V          | Power (do NOT use 5V) |
 | GND        | GND           | Ground |
 
@@ -44,7 +44,7 @@ Or from a GitHub repository:
 external_components:
   - source:
       type: git
-      url: https://github.com/yourname/elero-esphome
+      url: https://github.com/t-h-e/elero-hub-esphome
     components: [elero]
 ```
 
@@ -65,19 +65,19 @@ elero:
   cs_pin: GPIO16
   gdo0_pin: GPIO11
   gdo2_pin: GPIO10
-  remote_address: [0x12, 0x34, 0x56]
+  remote_address: [0xab, 0xcd, 0xef]
   retransmit: 3
 
 cover:
   - platform: elero
     name: "Living Room Blind"
-    address: [0x09, 0x7A, 0x48]
-    channel: 1
+    address: [0x14, 0x3f, 0xab]
+    channel: 0x01
 
   - platform: elero
     name: "Bedroom Blind"
-    address: [0x15, 0x7A, 0x48]
-    channel: 2
+    address: [0x85, 0x6b, 0xab]
+    channel: 0x02
 ```
 
 ### Hub Configuration (`elero:`)
@@ -232,7 +232,9 @@ already recognizes. Five buttons are then auto-created for the cover:
    a press registers.
 4. On completion the motor emits a completion frame; the hub automatically
    sends `Pdone` to confirm. The hub's `remote_address` is now learned.
-5. (Optional) **Delete Remote** removes the binding for the new remote's
+5. If the blind does not stop after multiple **Train Up** / **Train Down**,
+   try to **Stop** the blind. If it works, the blind has been trained successfully.
+6. (Optional) **Delete Remote** removes the binding for the new remote's
    address/channel.
 
 > The two-button flow (Enter Programming Mode, then Start Training) mirrors
@@ -247,20 +249,36 @@ elero:
   cs_pin: GPIO16
   gdo0_pin: GPIO11
   gdo2_pin: GPIO10
-  remote_address: [0x12, 0x34, 0x56]   # the NEW software remote to learn
+  remote_address: [0xab, 0xcd, 0xef]   # the NEW software remote to learn
   retransmit: 3
 
 cover:
   - platform: elero
     name: "Living Room Blind"
-    address: [0x09, 0x7A, 0x48]
-    channel: 1
-    trained_remote_address: [0xAA, 0xBB, 0xCC]  # existing hardware remote
-    trained_channel: 5                          # channel the hardware remote uses
+    address: [0x15, 0x3a, 0x57]
+    channel: 0x01
+    trained_remote_address: [0xaa, 0xbb, 0xcc]  # existing hardware remote
+    trained_channel: 0x05                          # channel the hardware remote uses
 ```
+
+## Differences from esphome-elero
+
+This component was inspired by [esphome-elero](https://github.com/andyboeh/esphome-elero). Key differences:
+
+- **GDO2 RX interrupt** — uses both GDO0 (TX) and GDO2 (RX packet detection), where the original uses GDO0 only.
+- **Non-blocking training sequencer** — drives the P1 -> P2 -> P3 binding sequence via `millis()` deadlines in `loop()`, with auto-generated training buttons and automatic `Pdone` acknowledgement on `0xD4`. The original has no training flow.
+- Modular split into `CC1101`, `EleroProtocol`, `EleroHub`, `EleroCover`, and `EleroButton` classes (the original is a single monolithic `Elero` class).
+- Per-remote frame counter keyed by source address, matching eleropy's `gIndex` (the original uses a single shared counter).
+- Single remote hub with possibility to override remote address per cover (`override_remote_address`).
+- esphome-elero offers more fine-grained configuration possibilities. If elero-hub-esphome is not a fit for you, definitely check out esphome-elero :)
+
+## AI Disclaimer
+
+The code was developed heavily relying on AI. Most of the code is simply an AI translation of eleropy, but also some additional code was produced. Not all code was reviewed!
+While I'm aware that parts could definitely be improved, the component works for me.
 
 ## Credits
 
 Based on the [eleropy](https://github.com/stanleypa/eleropy) (GPLv3) MicroPython implementation, which itself builds on the work of [QuadCorei8085](https://github.com/QuadCorei8085/elero_protocol) (MIT) who reverse-engineered the Elero protocol and message encryption.
 
-Honorable mention [esphome-elero](https://github.com/andyboeh/esphome-elero) (No license provided) were I got the idea for this project.
+Inspired by [esphome-elero](https://github.com/andyboeh/esphome-elero) (No license provided) were I got the idea for this project.

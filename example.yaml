@@ -1,7 +1,5 @@
 external_components:
-  - source:
-      type: local
-      path: components
+  - source: github://t-h-e/elero-hub-esphome
 
 spi:
   clk_pin: GPIO6
