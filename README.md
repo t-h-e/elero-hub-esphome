@@ -25,7 +25,7 @@ Connect the CC1101 module to your ESP32-C6:
 
 > **Note:** GPIO numbers above are the ESP32-C6 defaults for SPI bus 1. You can change SCK/MOSI/MISO in the `spi:` block, and CS/GDO0/GDO2 in the `elero:` block.
 
-> **Tip:** A simple 82mm dipole antenna instead of the small coil antenna can improve RSSI by 10-20.
+> **Tip:** I get excellent signal strength with a single [Elecram](https://elecram.com/products/esp32-c6-wifi-zigbee-to-855-925mhz-wireless?variant=52605637099853) board on three floors. A ESP32 dev board with hand soldered CC1101 module and tiny antenna did the job albeit with worse signal strength.
 
 ## Installation
 
