@@ -169,29 +169,6 @@ MicroPython code with raw tracing enabled (`rawTrace = True`).
 
 The `remote_address` is a virtual remote address you choose. The last remote in the original eleropy configuration was the virtual one — you can use that same address or create a new one and train your blinds to it.
 
-## Cover State Mapping
-
-Elero blinds report their state via the 868MHz protocol. The component maps these states to ESPHome cover states:
-
-| Elero State | Code | ESPHome State |
-|-------------|------|---------------|
-| Top | 0x01 | Open |
-| Bottom | 0x02 | Closed |
-| Intermediate | 0x03 | Open |
-| Tilt | 0x04 | Open, tilt=100% |
-| Blocking | 0x05 | Closed |
-| Overheated | 0x06 | Closed |
-| Timeout | 0x07 | Closed |
-| Start Moving Up | 0x08 | Opening |
-| Start Moving Down | 0x09 | Closing |
-| Moving Up | 0x0a | Opening |
-| Moving Down | 0x0b | Closing |
-| Stopped | 0x0c | No position change, operation idle |
-| Top (top & tilt) | 0x0d | Open |
-| Bottom (bottom & intermediate) | 0x0e | Closed |
-| Off / On | 0x0f / 0x10 | No update |
-| Unknown | 0x00 | No update |
-
 ## Supported Commands
 
 The cover entity supports the following commands from Home Assistant:
@@ -200,7 +177,7 @@ The cover entity supports the following commands from Home Assistant:
 - **Close** — sends the "Down" command to the blind
 - **Stop** — sends the "Stop" command to the blind
 - **Set position** — available when `open_duration` and `close_duration` are both set; sends Up/Down then auto-sends Stop when the interpolated position reaches the target
-- **Tilt** — available when `supports_tilt` is true; sends the "Tilt" command (go to stored tilt position)
+- **Tilt** — available when `supports_tilt` is true; sends the "Tilt" command (which simply moves up the blind for a programmed time period)
 - **Toggle** — opens or closes depending on current state
 
 ## Training a New Remote
