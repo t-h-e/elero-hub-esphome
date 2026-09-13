@@ -59,9 +59,9 @@ spi:
 elero:
   id: elero_hub
   spi_id: spi_bus
-  cs_pin: GPIO16
-  gdo0_pin: GPIO11
-  gdo2_pin: GPIO10
+  cs_pin: GPIO18
+  gdo0_pin: GPIO15
+  gdo2_pin: GPIO14
   remote_address: [0xab, 0xcd, 0xef]
   retransmit: 3
 
