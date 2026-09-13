@@ -59,9 +59,9 @@ spi:
 elero:
   id: elero_hub
   spi_id: spi_bus
-  cs_pin: GPIO16
-  gdo0_pin: GPIO11
-  gdo2_pin: GPIO10
+  cs_pin: GPIO18
+  gdo0_pin: GPIO15
+  gdo2_pin: GPIO14
   remote_address: [0xab, 0xcd, 0xef]
   retransmit: 3
 
@@ -154,6 +154,21 @@ addresses.
 
 > Enable DEBUG logging for the `elero` component in your `logger:` config to
 > see these messages.
+
+#### Trickyness in finding the addresses and channel
+
+In some cases the logs may only show resends like this, where the `src`, `bwd` and `fwd` (e.g. `BC 69 56`) are the same. This seems to be the remote resending the signal to/by itself indicated by showing the remotes address three times. The `chl` (e.g. `17`; not in hexadecimal!) shown is the correct channel of the blinds and can be used for the configuration.
+```
+[D][elero:055]: rcv'd: len=29, cnt=91, typ=0x6a, chl=17, src=[BC 69 56], bwd=[BC 69 56], fwd=[BC 69 56], ...
+```
+
+To find the blinds address, the button can be pressed multiple times until a log line is found where `src`, `bwd` and `fwd` differ.
+It might be necessary here to not look at the outgoing packets (as these are sometimes not shown in the ESPhome logs), but the returns from the blinds themselves.
+These packets are indicated by another (most times higher and changing) channel number `chl` (e.g. `102`) and the remote address shown only in `fwd` (e.g. `BC 69 56`). The source (e.g. `3D 7B 51`, here also `bwd`) in these cases often is the blind in question.
+```
+[D][elero:055]: rcv'd: len=29, cnt=190, typ=0xca, chl=102, src=[3D 7B 51], bwd=[3D 7B 51], fwd=[BC 69 56], ...
+```
+
 
 ### Option 2: Async programming mode
 
